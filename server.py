@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from pypdf import PdfReader
 from database import init_db, SessionLocal, FlashcardSet, Flashcard, UserActivity
+from app.scheduling import NEW_CARDS_PER_DAY, apply_review, select_due_cards
 
 app = FastAPI()
 init_db()
@@ -310,27 +311,13 @@ def review_card(card_id: int, rating: str = Form(...), db: Session = Depends(get
     card = db.query(Flashcard).filter(Flashcard.id == card_id).first()
     if not card:
         return {"error": "Карточка не найдена"}
-    
-    now = datetime.utcnow()
-    
-    # Увеличиваем счетчик повторений при каждом ответе
-    if card.reps is None:
-        card.reps = 0
-    card.reps += 1  # 👈 Вот здесь увеличиваем reps на 1!
-    
-    # Логика интервалов FSRS / SM-2
-    if rating in ["Again", "Снова"]:
-        card.due_date = now + timedelta(minutes=5)
-        # Если нажали "Снова", можно сбросить reps или оставить прогресс — по вашему желанию
-    elif rating in ["Hard", "Трудно"]:
-        card.due_date = now + timedelta(days=2)
-    elif rating in ["Good", "Хорошо"]:
-        card.due_date = now + timedelta(days=4)
-    elif rating in ["Easy", "Легко"]:
-        card.due_date = now + timedelta(days=7)
-    else:
-        card.due_date = now + timedelta(days=1)
-    
+
+    try:
+        outcome = apply_review(card, rating, datetime.utcnow())
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+    db.add(outcome.log)
     db.commit()
 
     # Фиксируем дневную активность (Streak)
@@ -341,10 +328,15 @@ def review_card(card_id: int, rating: str = Form(...), db: Session = Depends(get
         db.commit()
 
     return {
-        "success": True, 
+        "success": True,
         "rating_received": rating,
         "reps": card.reps,
-        "next_due": card.due_date.strftime("%d.%m.%Y %H:%M")
+        "lapses": card.lapses,
+        "state": card.state,
+        "stability": round(card.stability, 4),
+        "difficulty": round(card.difficulty, 4),
+        "interval_days": round(outcome.interval_days, 4),
+        "next_due": card.due_date.strftime("%d.%m.%Y %H:%M"),
     }
 # 8/
 @app.get("/api/decks/{deck_id}/due-cards")
@@ -352,39 +344,23 @@ def get_deck_due_cards(deck_id: int, db: Session = Depends(get_db)):
     deck = db.query(FlashcardSet).filter(FlashcardSet.id == deck_id).first()
     if not deck:
         return {"error": "Колода не найдена"}
-    
-    now = datetime.utcnow()
-    today_date = now.date()
-    NEW_CARDS_DAILY_LIMIT = 20  # 👈 Лимит новых карточек в день
 
-    due_cards = []
-    new_cards_count = 0
+    cards = select_due_cards(deck, datetime.utcnow(), NEW_CARDS_PER_DAY)
 
-    for c in deck.cards:
-        card_reps = c.reps if c.reps is not None else 0
-        card_due = c.due_date.date() if c.due_date else today_date
-
-        if card_reps == 0:
-            # Если это новая карточка, выдаем ее только если не превысили дневной лимит
-            if new_cards_count < NEW_CARDS_DAILY_LIMIT:
-                due_cards.append({
-                    "id": c.id,
-                    "question": c.question,
-                    "answer": c.answer
-                })
-                new_cards_count += 1
-        elif card_due <= today_date:
-            # Карточки, у которых подошел срок повторения
-            due_cards.append({
-                "id": c.id,
-                "question": c.question,
-                "answer": c.answer
-            })
-    
     return {
         "deck_id": deck.id,
         "title": deck.title,
-        "cards": due_cards
+        "cards": [
+            {
+                "id": c.id,
+                "question": c.question,
+                "answer": c.answer,
+                "state": c.state,
+                "stability": round(c.stability or 0.0, 4),
+                "difficulty": round(c.difficulty or 0.0, 4),
+            }
+            for c in cards
+        ],
     }
 # ЗАПУСК СЕРВЕРА (СТРОГО В САМОМ КОНЦЕ ФАЙЛА)
 if __name__ == "__main__":
