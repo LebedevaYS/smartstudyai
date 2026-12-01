@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pypdf
+requests
+python-multipart
+pytest

@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SmartStudyAI — прототип</title>
+<style>
+/* Стили для блока прогресса генерации */
+.generation-progress {
+    display: none;
+    margin-top: 18px;
+    padding: 16px;
+    background: #f0f6ff;
+    border: 1px solid #d0e1fd;
+    border-radius: 10px;
+    animation: fadeIn 0.3s ease;
+}
+
+.progress-spinner-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.spinner {
+    width: 20px;
+    height: 20px;
+    border: 2.5px solid #d0e1fd;
+    border-top-color: var(--blue);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.progress-text {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--blue-dark);
+}
+
+.progress-steps {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 4px;
+    line-height: 1.4;
+}
+.col-total { color: #495057; font-weight: 600; }      /* Серый */
+.col-new { color: #1c7ed6; font-weight: 600; }        /* Голубой */
+.col-learning { color: #f59f00; font-weight: 600; }   /* Желтый */
+.col-due { color: #2b8a3e; font-weight: 600; }         /* Зеленый */
+.badge-total { background: #f1f3f5; color: #495057; }      /* Серый */
+.badge-new { background: #e7f5ff; color: #1c7ed6; }        /* Голубой */
+.badge-learning { background: #fff9db; color: #f59f00; }   /* Желтый */
+.badge-due { background: #ebfbee; color: #2b8a3e; }         /* Зеленый */
+:root{--blue:#2874e8;--blue-dark:#1e5fc4;--blue-weak:#edf5ff;--ink:#172236;--muted:#748197;--line:#e7edf5;--bg:#f4f7fb;--white:#fff;--green:#21936f;--green-bg:#e9f7f0;--red:#d94c60;--red-bg:#fff0f1;--amber:#e99826;--amber-bg:#fff5e5;--shadow:0 5px 20px rgba(33,60,99,.055);--radius:16px}*{box-sizing:border-box}html{background:var(--bg)}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}button,input{font:inherit}button{color:inherit;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #9cc5ff;outline-offset:2px}.topbar{height:70px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 max(26px,calc((100vw - 1180px)/2));gap:38px;position:sticky;top:0;z-index:10}.brand{display:flex;align-items:center;gap:10px;flex:none}.brand-icon{width:36px;height:36px;background:var(--blue);border-radius:10px;display:grid;place-items:center;color:#fff}.brand-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.brand-word{font-size:16px;font-weight:750;letter-spacing:-.5px;white-space:nowrap}.brand-word span{color:var(--blue)}.nav{display:flex;align-items:center;gap:5px;flex:1}.nav button{border:0;background:transparent;color:#607087;padding:9px 13px;border-radius:9px;font-size:12px;font-weight:600;white-space:nowrap}.nav button:hover{background:#f6f8fc;color:var(--ink)}.nav button.active{color:var(--blue);background:var(--blue-weak)}.header-right{display:flex;align-items:center;gap:11px;margin-left:auto}.streak{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:20px;background:var(--amber-bg);color:#b87311;font-size:10px;font-weight:800;letter-spacing:.05em;white-space:nowrap}.streak svg,.flame-box svg{width:16px;height:16px;fill:currentColor}.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#e5efff;color:#3268bb;font-size:11px;font-weight:750}.app-main{max-width:1380px;margin:0 auto;padding:32px 24px 60px}.view{display:none;animation:appear .2s ease}.view.active{display:block}@keyframes appear{from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}.page-heading{margin:0 0 24px;display:flex;align-items:flex-end;justify-content:space-between;gap:20px}.page-heading h1{font-size:26px;letter-spacing:-.7px;line-height:1.2;margin:0;font-weight:740}.page-heading p{color:var(--muted);font-size:12px;margin:7px 0 0}.eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:.13em;color:#8c9db4;font-weight:800;margin-bottom:7px}.panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:9px;background:var(--blue);color:#fff;padding:11px 17px;font-size:12px;font-weight:700;box-shadow:0 4px 11px rgba(40,116,232,.16);transition:background .15s,transform .15s}.btn:hover{background:var(--blue-dark);transform:translateY(-1px)}.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.btn.secondary{box-shadow:none;background:#f1f6fd;color:#376ebd;border:1px solid #e2edfb}.btn.secondary:hover{background:#e6f0ff}.btn.ghost{background:#fff;color:#63748d;border:1px solid var(--line);box-shadow:none}.btn.ghost:hover{background:#f7f9fc}.btn.small{padding:8px 12px;font-size:11px}.demo-label{display:inline-flex;align-items:center;gap:6px;border:1px solid #e4ebf5;border-radius:20px;padding:5px 9px;background:#fff;color:#7b899d;font-size:9px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}.demo-label:before{content:"";width:6px;height:6px;border-radius:50%;background:#8fa6c5}.section-title{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:27px 0 12px}.section-title h2{font-size:15px;letter-spacing:-.2px;margin:0;font-weight:750}.section-title .eyebrow{margin:0;color:#8ca3c3}.micro{color:var(--muted);font-size:10px}.dash-top{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(255px,.75fr);gap:17px;margin-bottom:22px}.today-card{min-height:158px;padding:22px 25px;display:flex;align-items:center;gap:20px}.ring{width:91px;height:91px;flex:none;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--blue) 0 100%,#e9eff7 100% 100%);position:relative}.ring:before{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff}.ring-content{position:relative;text-align:center;line-height:1}.ring-content strong{display:block;font-size:21px;letter-spacing:-.8px}.ring-content span{font-size:9px;color:var(--muted)}.today-info{flex:1;min-width:0}.today-info h2{font-size:17px;margin:0 0 5px;letter-spacing:-.3px}.today-info p{margin:0;color:var(--muted);font-size:11px}.today-info p strong{color:var(--ink)}.today-card .btn{margin-left:auto;white-space:nowrap}.streak-card{padding:17px 19px;display:flex;align-items:center;gap:13px;min-height:158px}.flame-box{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:var(--amber-bg);color:#e99826;flex:none}.flame-box svg{width:26px;height:26px}.streak-copy .eyebrow{margin:0 0 3px}.streak-copy strong{font-size:22px;letter-spacing:-.5px}.streak-copy p{font-size:10px;color:var(--muted);margin:2px 0 0}.days{display:flex;gap:5px;margin-left:auto}.days i{width:8px;height:8px;border-radius:50%;background:#f1b457}.days i:nth-child(n+7){background:#e9edf3}.dashboard-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,.75fr);gap:17px;align-items:start}.deck-head{display:grid;grid-template-columns:minmax(190px,1fr) 70px 70px 90px 83px;gap:8px;padding:0 15px 8px;color:#94a3b8;font-size:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.deck-list{display:grid;gap:9px}.deck{padding:14px 15px;display:grid;grid-template-columns:minmax(190px,1fr) 70px 70px 90px 83px;gap:8px;align-items:center;position:relative;overflow:hidden}.deck-main{display:flex;align-items:center;gap:11px;min-width:0}.deck-icon{width:39px;height:39px;border-radius:11px;display:grid;place-items:center;flex:none;background:#ecf4ff;color:#3678d8;font-size:18px;font-weight:800}.deck-name{font-size:11px;font-weight:720;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.deck-meta{display:flex;align-items:center;gap:7px;margin-top:4px;min-width:0}.status{font-size:9px;font-weight:650;white-space:nowrap}.status.good{color:var(--green)}.deck-time{font-size:9px;color:#9aa6b7;white-space:nowrap}.counter{text-align:center;font-size:12px;font-weight:750}.counter small{display:block;font-size:8px;font-weight:600;color:#97a4b5;letter-spacing:.02em}.counter.new{color:var(--blue)}.counter.due{color:var(--green)}.deck .btn{padding:8px 10px;font-size:10px;box-shadow:none}.side-stack{display:grid;gap:13px}.side-panel{padding:16px}.side-panel h3{margin:0 0 12px;font-size:10px;letter-spacing:.1em;color:#8999b0;text-transform:uppercase}.side-links{display:grid;gap:4px}.side-links button{border:0;background:transparent;text-align:left;padding:8px 9px;border-radius:8px;color:#52647c;font-size:11px}.side-links button:hover{background:#f4f7fc;color:var(--blue)}.advisor{background:var(--blue);border-color:var(--blue);color:white;padding:17px}.advisor-label{display:flex;align-items:center;gap:7px;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#d7e7ff}.advisor-label svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8}.advisor p{font-size:11px;line-height:1.6;margin:11px 0 0;color:#f3f7ff}.advisor strong{font-weight:750}
+.upload-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.75fr);gap:18px;align-items:start}.upload-panel{padding:21px}.dropzone{border:1.5px dashed #b8cdef;border-radius:13px;background:#f8fbff;min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:17px;transition:.15s}.dropzone.drag{background:#edf5ff;border-color:var(--blue)}.cloud-icon{width:42px;height:42px;border-radius:13px;background:#eaf3ff;color:var(--blue);display:grid;place-items:center;margin-bottom:8px}.cloud-icon svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.dropzone strong{font-size:12px}.dropzone p{font-size:10px;color:var(--muted);margin:4px 0 11px}.field{margin-top:15px}.field label{display:block;font-size:10px;font-weight:700;color:#5e6e85;margin-bottom:6px}.field input{width:100%;height:39px;border:1px solid #dfe7f1;border-radius:8px;padding:0 11px;background:#fff;color:var(--ink);font-size:11px}.field input::placeholder{color:#a4afbf}.generate-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px}.generate-row span{font-size:9px;color:#95a1b2}.history-panel{padding:18px}.history-head{display:flex;align-items:center;gap:8px;margin-bottom:14px}.history-head svg{width:17px;height:17px;stroke:#6e85a5;fill:none;stroke-width:1.6}.history-head h2{font-size:11px;letter-spacing:.08em;margin:0;color:#667890}.history-item{padding:12px 0;border-top:1px solid #eef2f7}.history-file{font-size:10px;font-weight:700;overflow-wrap:anywhere}.history-date{font-size:8px;color:#9aa7b8;margin:4px 0 7px;text-transform:uppercase;letter-spacing:.06em}.state{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border-radius:20px;font-size:8px;font-weight:750}.state.done{background:var(--green-bg);color:var(--green)}.state:before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.review-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:18px}.review-sidebar{display:grid;gap:12px;align-content:start}.activity-side{display:flex;align-items:center;gap:11px;padding:15px}.activity-side .flame-box{width:39px;height:39px;border-radius:12px}.activity-side strong{display:block;font-size:15px}.activity-side span{display:block;color:var(--muted);font-size:9px}.topic-panel{padding:15px}.topic-panel h3{font-size:9px;letter-spacing:.1em;color:#91a0b5;margin:0 0 9px}.topic-list{display:grid;gap:4px}.topic-list button{border:0;background:transparent;text-align:left;padding:9px;border-radius:8px;font-size:10px;color:#607189}.topic-list button.active{background:var(--blue-weak);color:var(--blue);font-weight:700}.review-main{max-width:780px;width:100%;margin:0 auto}.progress-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:8px}.progress-head .eyebrow{margin:0}.progress-count{font-size:9px;color:#8594a8;font-weight:800;letter-spacing:.08em}.progress-line{height:7px;border-radius:8px;background:#e6edf6;overflow:hidden;margin-bottom:17px}.progress-line span{display:block;height:100%;width:30%;background:var(--blue);border-radius:inherit}.review-title{display:flex;align-items:center;justify-content:space-between;margin:0 0 15px}.review-title h2{margin:0;font-size:17px}.level-pill{font-size:9px;font-weight:700;color:#5d75a0;background:#edf3ff;padding:6px 9px;border-radius:20px}.flashcard{min-height:245px;padding:0;perspective:1100px;cursor:pointer;border-radius:var(--radius);background:transparent;border-color:transparent;box-shadow:none;overflow:visible}.flip-inner{position:relative;min-height:245px;width:100%;border-radius:var(--radius);background:transparent;transform-style:preserve-3d;transition:transform .62s cubic-bezier(.2,.75,.25,1)}.flashcard.flipped .flip-inner{transform:rotateY(180deg)}.card-face{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:25px 28px;border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--shadow);backface-visibility:hidden;-webkit-backface-visibility:hidden}.card-front{background:#fff}.card-back{background:#fff;transform:rotateY(180deg)}.question-label{font-size:9px;font-weight:800;color:var(--blue);letter-spacing:.15em;margin-bottom:15px}.question{font-size:23px;letter-spacing:-.55px;font-weight:720;max-width:520px}.answer{display:block;margin-top:12px;padding:13px 16px;background:#f2f7ff;border-radius:10px;color:#425d80;font-size:13px;max-width:570px}.flip-hint{margin-top:24px;font-size:9px;color:#9aa8ba}.ratings{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}.rating{min-height:62px;border:1px solid var(--line);border-radius:10px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:750;transition:.15s}.rating small{font-size:9px;color:#8e9bad;font-weight:500}.rating:hover{border-color:#aac9f5;background:#f8fbff}.rating.again{color:var(--red)}.rating.hard{color:#bd8627}.rating.good{color:var(--green)}.rating.easy{color:var(--blue)}.toast{position:fixed;z-index:50;bottom:22px;left:50%;transform:translate(-50%,12px);opacity:0;pointer-events:none;padding:10px 15px;border-radius:9px;background:#1d2a3d;color:#fff;font-size:11px;box-shadow:0 10px 25px rgba(22,39,65,.22);transition:.2s}.toast.show{opacity:1;transform:translate(-50%,0)}#fileInput{display:none}
+</style>
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">
+        <div class="brand-icon"><svg viewBox="0 0 24 24"><path d="M3.5 5.5c3.2-.9 5.9-.3 8.5 1.4v12c-2.6-1.7-5.3-2.3-8.5-1.4zM20.5 5.5c-3.2-.9-5.9-.3-8.5 1.4v12c2.6-1.7 5.3-2.3 8.5-1.4zM12 7v12"/></svg></div>
+        <div class="brand-word">SmartStudy<span>AI</span></div>
+    </div>
+    <nav class="nav" aria-label="Основная навигация">
+        <button data-view="upload">Загрузка</button>
+        <button class="active" data-view="dashboard">Обучение</button>
+        <button data-view="library">Библиотека</button>
+        <button data-view="profile">Профиль</button>
+    </nav>
+    <div class="header-right">
+        <div class="streak"><svg viewBox="0 0 24 24"><path d="M13.3 2.5c.6 3.4-1.5 4.8-3.2 6.7-1.6 1.8-2.3 3.1-1.8 5.3.3 1.4 1.4 2.3 2.7 2.3 2.1 0 3.3-2 3-4.4 2.1 1.4 3.4 3.5 3.4 5.8 0 3.2-2.5 5.3-5.6 5.3-4.1 0-7-2.8-7-6.8 0-3.6 2-6.2 4.4-8.7 1.4-1.4 3-2.9 4.1-5.5z"/></svg>7 ДНЕЙ</div>
+        <div class="avatar">ЮЛ</div>
+    </div>
+</header>
+
+<main class="app-main">
+<!-- СЕКЦИЯ 1. ОБУЧЕНИЕ (ДАШБОРД) -->
+<section class="view active" id="dashboard" aria-label="Дашборд">
+    <div class="page-heading">
+        <div><h1>Добро пожаловать, Юлия</h1><p>Ваш рабочий план обучения на сегодня</p></div>
+    </div>
+    
+    <div class="dash-top">
+        <article class="panel today-card">
+            <div class="ring" aria-label="Карточки на сегодня">
+                <div class="ring-content">
+                    <strong id="todayCount">0/0</strong>
+                    <span>карточек</span>
+                </div>
+            </div>
+            <div class="today-info">
+                <h2>К изучению сегодня</h2>
+                <p id="todaySub">Загрузка данных из вашей базы данных...</p>
+            </div>
+            <button class="btn" id="startTodayBtn" data-go="review">Начать сессию <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        </article>
+
+        <article class="panel streak-card">
+            <div class="flame-box"><svg viewBox="0 0 24 24"><path d="M13.3 2.5c.6 3.4-1.5 4.8-3.2 6.7-1.6 1.8-2.3 3.1-1.8 5.3.3 1.4 1.4 2.3 2.7 2.3 2.1 0 3.3-2 3-4.4 2.1 1.4 3.4 3.5 3.4 5.8 0 3.2-2.5 5.3-5.6 5.3-4.1 0-7-2.8-7-6.8 0-3.6 2-6.2 4.4-8.7 1.4-1.4 3-2.9 4.1-5.5z"/></svg></div>
+            <div class="streak-copy"><div class="eyebrow">Активность</div><strong>7 дней</strong><p>Серия продолжается!</p></div>
+            <div class="days" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </article>
+    </div>
+
+    <div class="dashboard-grid">
+        <section>
+            <div class="section-title">
+                <div><div class="eyebrow">Мои колоды</div><h2>Учебные материалы из БД</h2></div>
+                <button class="btn secondary small" data-go="upload">＋ Загрузить новую лекцию</button>
+            </div>
+            
+            <div class="deck-head" style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; gap: 10px; padding: 0 20px 10px 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; width: 87%">
+                <span style="color: var(--muted);">Название колоды</span>
+                <span class="col-total">Всего</span>
+                <span class="col-new">Новые</span>
+                <span class="col-learning">В процессе</span>
+                <span class="col-due">К повтору</span>
+                <span></span>
+            </div>
+
+            <div class="deck-list" id="dashboardDeckList">
+                <div style="padding: 15px; color: var(--muted); font-size: 11px;">Загрузка списка колод из SQLite...</div>
+            </div>
+        </section>
+
+        <aside class="side-stack">
+            <article class="panel side-panel">
+                <h3>Навигация</h3>
+                <div class="side-links">
+                    <button data-toast="Статистика обновляется автоматически при прохождении сессий.">Моя статистика</button>
+                    <button data-toast="Архив содержит сохраненные колоды из SQLite.">Архив колод</button>
+                </div>
+            </article>
+            <article class="panel advisor">
+                <div class="advisor-label"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-4 12.7V19h8v-3.3A7 7 0 0 0 12 3zM9.5 22h5M9 19h6"/><path d="M12 6v2M8.5 9l1.4 1M15.5 10l1.3-1"/></svg>ИИ-советник</div>
+                <p>«Регулярное повторение материалов усиливает запоминание. Пройдите сегодняшнюю дневную сессию!»</p>
+            </article>
+        </aside>
+    </div>
+</section>
+
+<!-- СЕКЦИЯ 2. ЗАГРУЗКА -->
+<section class="view" id="upload" aria-label="Загрузка материалов">
+    <div class="page-heading"><div><h1>Загрузите учебные материалы</h1><p>Добавьте файлы или текст, чтобы ИИ подготовил карточки.</p></div></div>
+    <div class="upload-layout">
+        <article class="panel upload-panel">
+            <div class="dropzone" id="dropzone">
+                <div class="cloud-icon"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9zM12 15V9m-3 3 3-3 3 3"/></svg></div>
+                <strong id="dropTitle">Перетащите файлы сюда</strong>
+                <p id="dropSub">PDF, DOCX, PPTX или TXT</p>
+                <button class="btn secondary small" id="chooseFile">Выбрать на компьютере</button>
+            </div>
+            <div class="field">
+                <label for="videoUrl">Текст материала или ссылка</label>
+                <input id="videoUrl" type="text" placeholder="Введите текст напрямую...">
+            </div>
+            <div class="field">
+                <label for="topic">Тема или раздел (необязательно)</label>
+                <input id="topic" type="text" placeholder="Оставьте пустым, чтобы ИИ придумал название">
+            </div>
+            <div class="generate-row" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <span>Подключена Ollama (Qwen 2.5)</span>
+                <button class="btn" id="generateBtn">Сгенерировать карточки <svg viewBox="0 0 24 24" width="16" height="16" style="margin-left: 4px; vertical-align: middle;"><path fill="currentColor" d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+                <!-- 👇 Новая кнопка для быстрого импорта тестовой мини-колоды -->
+                <button class="btn secondary" id="quickImportBtn" type="button">📦 Быстрый импорт тест-колоды</button>
+            </div>
+
+            <!-- 👇 Визуализатор процесса обработки -->
+            <div class="generation-progress" id="generationProgress">
+                <div class="progress-spinner-row">
+                    <div class="spinner" id="progressSpinner"></div>
+                    <div class="progress-text" id="progressTitle">ИИ анализирует материал...</div>
+                </div>
+                <div class="progress-steps" id="progressStepsDescription">
+                    Пожалуйста, подождите. Нейросеть читает текст и формирует структуру колоды.
+                </div>
+            </div>
+        </article>
+
+        <aside class="panel history-panel">
+            <div class="history-head">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <h2>ИСТОРИЯ ЗАГРУЗОК</h2>
+            </div>
+            <div id="historyList">
+                <div style="font-size:10px; color:var(--muted); padding:10px 0;">Загрузка истории...</div>
+            </div>
+        </aside>
+    </div>
+</section>
+
+<!-- СЕКЦИЯ 3. ПОВТОРЕНИЕ -->
+<section class="view" id="review" aria-label="Интервальное повторение">
+    <div class="page-heading"><div><h1>Повторение карточек</h1><p>Оцените, насколько хорошо вы помните ответ.</p></div></div>
+    <div class="review-layout">
+        <aside class="review-sidebar">
+            <article class="panel topic-panel">
+                <h3>ТЕМЫ СЕССИИ</h3>
+                <div class="topic-list">
+                    <button class="active" id="currentTopicLabel">Текущая колода</button>
+                </div>
+            </article>
+        </aside>
+
+        <div class="review-main">
+            <div class="progress-head">
+                <span class="eyebrow">Прогресс сессии</span>
+                <span class="progress-count" id="cardProgressCount">0 ИЗ 0 КАРТОЧЕК</span>
+            </div>
+            <div class="progress-line"><span id="progressBar" style="width:0%"></span></div>
+            
+            <div class="review-title">
+                <h2 id="reviewTitle">Учебный материал</h2>
+            </div>
+
+            <article class="panel flashcard" id="reviewCard" role="button" tabindex="0">
+                <div class="flip-inner">
+                    <div class="card-face card-front">
+                        <span class="question-label">ВОПРОС</span>
+                        <div class="question" id="cardQuestionText">Загрузите колоду на странице «Обучение» или создайте новую</div>
+                        <span class="flip-hint">Нажмите, чтобы перевернуть</span>
+                    </div>
+                    <div class="card-face card-back">
+                        <span class="question-label">ОТВЕТ</span>
+                        <div class="answer" id="cardAnswerText">Ответ отобразится здесь</div>
+                        <span class="flip-hint">Нажмите, чтобы перевернуть обратно</span>
+                    </div>
+                </div>
+            </article>
+
+            <div class="ratings">
+                <button class="rating again" data-rating="Снова"><span>Снова</span><small>1 мин</small></button>
+                <button class="rating hard" data-rating="Трудно"><span>Трудно</span><small>2 дн</small></button>
+                <button class="rating good" data-rating="Хорошо"><span>Хорошо</span><small>4 дн</small></button>
+                <button class="rating easy" data-rating="Легко"><span>Легко</span><small>7 дн</small></button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="view" id="library" aria-label="Библиотека"><div class="page-heading"><div><h1>Библиотека</h1></div></div></section>
+<section class="view" id="profile" aria-label="Профиль"><div class="page-heading"><div><h1>Профиль</h1></div></div></section>
+
+<input id="fileInput" type="file" accept=".pdf,.docx,.pptx,.mp4,.txt,.json">
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+let generatedCards = [];
+let currentCardIndex = 0;
+
+const views = [...document.querySelectorAll('.view')];
+const navButtons = [...document.querySelectorAll('[data-view]')];
+const toastBox = document.getElementById('toast');
+let toastTimer;
+
+function notify(message) {
+    if (!toastBox) return;
+    toastBox.textContent = message;
+    toastBox.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastBox.classList.remove('show'), 3500);
+}
+
+function showView(id) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    views.forEach(v => v.classList.toggle('active', v === target));
+    navButtons.forEach(b => b.classList.toggle('active', b.dataset.view === id || (['review'].includes(id) && b.dataset.view === 'dashboard')));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+navButtons.forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showView(b.dataset.go)));
+document.querySelectorAll('[data-toast]').forEach(b => b.addEventListener('click', () => notify(b.dataset.toast)));
+
+const fileInput = document.getElementById('fileInput');
+const dropzone = document.getElementById('dropzone');
+
+if (document.getElementById('chooseFile')) {
+    document.getElementById('chooseFile').addEventListener('click', () => fileInput.click());
+}
+document.getElementById('quickImportBtn').addEventListener('click', async () => {
+    const fileInput = document.getElementById('fileInput');
+    
+    if (!fileInput.files || fileInput.files.length === 0) {
+        notify('⚠️ Сначала выберите .json файл через кнопку «Выбрать на компьютере»!');
+        return;
+    }
+
+    const file = fileInput.files[0];
+    
+    // Проверяем, что это JSON файл
+    if (!file.name.endsWith('.json')) {
+        notify('⚠️ Для экспресс-загрузки нужен файл формата .json!');
+        return;
+    }
+
+    try {
+        notify('⏳ Чтение файла и загрузка в базу данных...');
+        const textContent = await file.text();
+        const jsonData = JSON.parse(textContent); // Ожидаем структуры { "title": "...", "cards": [...] }
+
+        const response = await fetch('http://localhost:8000/api/import-deck', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(jsonData)
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            notify(`✅ ${data.message}`);
+            
+            // Очищаем инпут
+            fileInput.value = '';
+            document.getElementById('dropTitle').textContent = 'Перетащите файлы сюда';
+            document.getElementById('dropSub').textContent = 'PDF, DOCX, PPTX, TXT или JSON';
+
+            // Обновляем дашборд и переходим на него
+            await loadDashboard();
+            await loadHistory();
+            showView('dashboard');
+        } else {
+            notify(`❌ Ошибка импорта: ${data.error || 'Неверный формат данных'}`);
+        }
+    } catch (err) {
+        console.error('Ошибка при экспресс-импорте:', err);
+        notify('❌ Ошибка: файл поврежден или содержит неверный синтаксис JSON.');
+    }
+});
+if (fileInput) {
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files && fileInput.files[0]) {
+            document.getElementById('dropTitle').textContent = fileInput.files[0].name;
+            document.getElementById('dropSub').textContent = 'Файл подгружен. Нажмите «Сгенерировать карточки».';
+            notify('Файл выбран.');
+        }
+    });
+}
+function updateTodayRing(completed, planned) {
+    const ringElement = document.querySelector('.ring');
+    const countElement = document.getElementById('todayCount');
+    const subElement = document.getElementById('todaySub');
+
+    if (planned === 0) {
+        ringElement.style.background = `conic-gradient(#e9eff7 0deg 360deg)`;
+        countElement.textContent = `${completed}/0`;
+        countElement.style.color = 'var(--ink)';
+        subElement.innerHTML = `На сегодня нет запланированных карточек`;
+        return;
+    }
+
+    let percentage = Math.round((completed / planned) * 100);
+    let displayPercentage = percentage > 100 ? 100 : percentage;
+
+    if (completed === planned) {
+        ringElement.style.background = `conic-gradient(var(--green) 0deg 360deg)`;
+        countElement.textContent = `${completed}/${planned}`;
+        countElement.style.color = 'var(--green)';
+        subElement.innerHTML = `🎉 <strong>План на сегодня выполнен!</strong> Отличная работа.`;
+    } else if (completed > planned) {
+        ringElement.style.background = `conic-gradient(var(--green) 0deg 360deg)`;
+        countElement.textContent = `${completed}/${planned}`;
+        countElement.style.color = 'var(--green)';
+        subElement.innerHTML = `🔥 <strong>План перевыполнен, молодец!</strong> Сверх нормы: +${completed - planned} карт.`;
+    } else {
+        ringElement.style.background = `conic-gradient(var(--blue) 0% ${displayPercentage}%, #e9eff7 ${displayPercentage}% 100%)`;
+        countElement.textContent = `${completed}/${planned}`;
+        countElement.style.color = 'var(--ink)';
+        subElement.innerHTML = `Осталось разобрать <strong>${planned - completed} карточек</strong>`;
+    }
+}
+// 1. Загрузка данных на страницу "Обучение" из SQLite
+async function loadDashboard() {
+    const deckListContainer = document.getElementById('dashboardDeckList');
+    const todayCount = document.getElementById('todayCount');
+    const todaySub = document.getElementById('todaySub');
+
+    try {
+        const response = await fetch('http://localhost:8000/api/dashboard-summary');
+        
+        // Проверяем, что сервер ответил успешно
+        if (!response.ok) {
+            throw new Error(`Ошибка сервера: ${response.status}`);
+        }
+
+        const data = await response.json(); 
+
+        if (todayCount && todaySub) {
+            todayCount.textContent = `${data.completed_today || 0}/${data.today_due || 0}`;
+            todaySub.innerHTML = `У вас <strong>${data.today_due || 0} карточек</strong> для повторения`;
+            
+            // Вызываем обновление кольца (если функция подключена)
+            if (typeof updateTodayRing === 'function') {
+                updateTodayRing(data.completed_today || 0, data.today_due || 0);
+            }
+        }
+
+        if (deckListContainer) {
+            if (data.decks && data.decks.length > 0) {
+                deckListContainer.innerHTML = data.decks.map(deck => `
+                    <article class="panel deck" style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; align-items: center; gap: 10px; padding: 14px 20px; margin-bottom: 10px;">
+                        <div class="deck-main" style="display: flex; align-items: center; gap: 12px;">
+                            <div>
+                                <div class="deck-name" style="font-weight: 600; font-size: 14px;">${deck.title}</div>
+                            </div>
+                        </div>
+                        <div><span class="col-total">${deck.total_cards}</span></div>
+                        <div><span class="col-new">${deck.new_cards || 0}</span></div>
+                        <div><span class="col-learning">${deck.learning_cards || 0}</span></div>
+                        <div><span class="col-due">${deck.due_cards || 0}</span></div>
+                        <button class="btn secondary small" onclick="startDeckSession(${deck.id})">Изучать</button>
+                    </article>
+                `).join('');
+            } else {
+                deckListContainer.innerHTML = `
+                    <div style="padding: 20px; text-align: center; color: var(--muted); font-size: 11px;">
+                        Сохраненных колод пока нет. Перейдите во вкладку <strong>«Загрузка»</strong>, чтобы создать первую!
+                    </div>`;
+            }
+        }
+    } catch (err) {
+        console.error('Ошибка загрузки дашборда:', err);
+        if (deckListContainer) {
+            deckListContainer.innerHTML = `
+                <div style="padding: 15px; color: var(--red); font-size: 11px;">
+                    ❌ Не удалось подключиться к серверу. Убедитесь, что запущен <code>py server.py</code>
+                </div>`;
+        }
+    }
+}
+let sessionTotal = 0;      // Всего карточек в сессии на сегодня
+let sessionCompleted = 0;  // Сколько уже пройдено за сессию
+
+// 2. Запуск сессии по конкретной колоде
+async function startDeckSession(deckId) {
+    notify('⏳ Подгружаем карточки на сегодня...');
+    try {
+        const response = await fetch(`http://localhost:8000/api/decks/${deckId}/due-cards`);
+        const data = await response.json();
+
+        if (data.cards && data.cards.length > 0) {
+            generatedCards = data.cards;
+            currentCardIndex = 0;
+
+            // 👈 Фиксируем параметры сессии
+            sessionTotal = data.cards.length;
+            sessionCompleted = 0;
+            updateTodayRing(sessionCompleted, sessionTotal);
+
+            const mainTitle = document.getElementById('reviewTitle');
+            if (mainTitle) mainTitle.textContent = data.title;
+
+            const sideLabel = document.getElementById('currentTopicLabel');
+            if (sideLabel) sideLabel.textContent = data.title;
+
+            renderCurrentCard();
+            showView('review');
+            notify(`▶️ Сессия на сегодня: «${data.title}» (${sessionTotal} карт.)`);
+        } else {
+            notify('🎉 Ура! В этой колоде нет карточек для повторения на сегодня.');
+        }
+    } catch (err) {
+        notify('❌ Ошибка при загрузке карточек');
+        console.error(err);
+    }
+}
+// 3. Загрузка истории загрузок
+async function loadHistory() {
+    const historyList = document.getElementById('historyList');
+    if (!historyList) return;
+
+    try {
+        const response = await fetch('http://localhost:8000/api/decks');
+        const data = await response.json();
+
+        if (data.decks && data.decks.length > 0) {
+            historyList.innerHTML = data.decks.map(deck => `
+                <div class="history-item">
+                    <div class="history-file">${deck.title}</div>
+                    <div class="history-date">${deck.created_at || 'Недавно'} · ${deck.cards_count} карт.</div>
+                    <span class="state done">Обработано</span>
+                </div>
+            `).join('');
+        } else {
+            historyList.innerHTML = `<div style="font-size:10px; color:var(--muted); padding:10px 0;">Загруженных колод пока нет</div>`;
+        }
+    } catch (err) {
+        historyList.innerHTML = `<div style="font-size:10px; color:var(--red); padding:10px 0;">Не удалось загрузить историю</div>`;
+    }
+}
+
+// 4. Генерация карточек (без перехода на страницу review)
+document.getElementById('generateBtn').addEventListener('click', async () => {
+    const file = fileInput.files ? fileInput.files[0] : null;
+    const textInput = document.getElementById('videoUrl').value.trim();
+    const topic = document.getElementById('topic').value.trim();
+
+    if (!file && !textInput) {
+        notify('Сначала выберите файл или введите текст.');
+        return;
+    }
+
+    const generateBtn = document.getElementById('generateBtn');
+    const progressBox = document.getElementById('generationProgress');
+    const progressTitle = document.getElementById('progressTitle');
+    const progressDesc = document.getElementById('progressStepsDescription');
+    const spinner = document.getElementById('progressSpinner');
+
+    // Блокируем кнопку и показываем блок прогресса
+    generateBtn.disabled = true;
+    generateBtn.style.opacity = '0.6';
+    progressBox.style.display = 'block';
+    
+    // Эмулируем красивые шаги загрузки
+    const steps = [
+        { title: "Чтение и предобработка источника...", desc: "Извлекаем текст, очищаем структуру документа." },
+        { title: "Запрос к локальной модели Qwen 2.5...", desc: "Передаем контекст в Ollama, генерируем вопросы и ответы." },
+        { title: "Создание колоды в базе данных SQLite...", desc: "Записываем карточки, настраиваем интервалы повторения." }
+    ];
+
+    let stepIdx = 0;
+    progressTitle.textContent = steps[0].title;
+    progressDesc.textContent = steps[0].desc;
+
+    const stepInterval = setInterval(() => {
+        stepIdx++;
+        if (stepIdx < steps.length) {
+            progressTitle.textContent = steps[stepIdx].title;
+            progressDesc.textContent = steps[stepIdx].desc;
+        }
+    }, 3000); // Переключаем шаг каждые 3 секунды, если ответ еще идет
+
+    const formData = new FormData();
+    if (file) formData.append('file', file);
+    if (textInput) formData.append('text_input', textInput);
+    if (topic) formData.append('topic', topic);
+
+    try {
+        const response = await fetch('http://localhost:8000/api/generate-cards', {
+            method: 'POST',
+            body: formData
+        });
+
+        clearInterval(stepInterval);
+        const data = await response.json();
+
+        if (data.success && data.cards && data.cards.length > 0) {
+            // Успех!
+            spinner.style.display = 'none';
+            progressTitle.textContent = `✅ Готово! Создана колода: «${data.deck_title}»`;
+            progressDesc.textContent = `Успешно сгенерировано карточек: ${data.cards.length}. Перенаправляем на дашборд...`;
+            
+            notify(`✅ Колода «${data.deck_title}» успешно создана!`);
+
+            // Очистка формы
+            document.getElementById('videoUrl').value = '';
+            document.getElementById('topic').value = '';
+            fileInput.value = '';
+            document.getElementById('dropTitle').textContent = 'Перетащите файлы сюда';
+
+            // Синхронизация данных и возврат на дашборд через 1.5 секунды
+            await loadHistory();
+            await loadDashboard();
+
+            setTimeout(() => {
+                progressBox.style.display = 'none';
+                spinner.style.display = 'block';
+                generateBtn.disabled = false;
+                generateBtn.style.opacity = '1';
+                showView('dashboard'); // Автоматически переводим пользователя на вкладку Обучение
+            }, 1500);
+
+        } else {
+            throw new Error(data.error || 'Ошибка при генерации карточек');
+        }
+    } catch (err) {
+        clearInterval(stepInterval);
+        spinner.style.display = 'none';
+        progressTitle.textContent = '❌ Ошибка генерации';
+        progressDesc.textContent = err.message || 'Сервер недоступен. Убедитесь, что запущен py server.py';
+        notify('❌ Ошибка генерации карточек');
+        
+        generateBtn.disabled = false;
+        generateBtn.style.opacity = '1';
+    }
+});
+// Инициализация карточки и слайдинга
+function renderCurrentCard() {
+    if (!generatedCards || generatedCards.length === 0) return;
+    const card = generatedCards[currentCardIndex];
+    document.getElementById('cardQuestionText').textContent = card.question;
+    document.getElementById('cardAnswerText').textContent = card.answer;
+    document.getElementById('cardProgressCount').textContent = `${currentCardIndex + 1} ИЗ ${generatedCards.length} КАРТОЧЕК`;
+    document.getElementById('progressBar').style.width = `${((currentCardIndex + 1) / generatedCards.length) * 100}%`;
+    document.getElementById('reviewCard').classList.remove('flipped');
+}
+
+const card = document.getElementById('reviewCard');
+if (card) {
+    card.addEventListener('click', () => card.classList.toggle('flipped'));
+}
+
+document.querySelectorAll('[data-rating]').forEach(b => {
+    b.addEventListener('click', async () => {
+        if (!generatedCards || generatedCards.length === 0) return;
+        
+        const currentCard = generatedCards[currentCardIndex];
+        const ratingValue = b.dataset.rating; 
+        const cardId = currentCard.id; 
+
+        try {
+            const formData = new FormData();
+            formData.append('rating', ratingValue);
+
+            const response = await fetch(`http://localhost:8000/api/cards/${cardId}/review`, {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                notify(`Оценка «${ratingValue}» сохранена. Следующий показ: ${data.next_due}`);
+            } else {
+                notify(`⚠️ Ошибка бэкенда: ${data.error}`);
+            }
+        } catch (err) {
+            console.error('Ошибка сохранения оценки:', err);
+            notify('❌ Ошибка связи с сервером');
+        }
+
+        // 👈 Увеличиваем счетчик пройденных в текущей сессии
+        sessionCompleted++;
+        updateTodayRing(sessionCompleted, sessionTotal);
+
+        // Переходим к следующей карточке в сеансе
+        currentCardIndex++;
+        if (currentCardIndex < generatedCards.length) {
+            renderCurrentCard();
+        } else {
+            notify('🎉 Сессия повторения завершена!');
+            showView('dashboard'); 
+            if (typeof loadDashboard === 'function') loadDashboard(); 
+        }
+    });
+});
+
+// Первоначальная загрузка
+document.addEventListener('DOMContentLoaded', () => {
+    loadDashboard();
+    loadHistory();
+});
+document.querySelectorAll('[data-view="dashboard"]').forEach(b => b.addEventListener('click', loadDashboard));
+</script>
+</body>
+</html>
