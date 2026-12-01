@@ -8,6 +8,13 @@ from sqlalchemy.orm import Session
 from pypdf import PdfReader
 from database import init_db, SessionLocal, FlashcardSet, Flashcard, UserActivity
 from app.scheduling import NEW_CARDS_PER_DAY, apply_review, select_due_cards
+from app.topics import (
+    apply_topic_correction,
+    cards_in_topic,
+    plan_topic_test,
+    should_start_test,
+    topics_of_deck,
+)
 
 app = FastAPI()
 init_db()
@@ -77,6 +84,7 @@ def import_deck(data: ImportDeckRequest, db: Session = Depends(get_db)):
             question=item.question,
             answer=item.answer,
             card_type="qa",
+            topic=data.title,
             due_date=datetime.utcnow(),
             reps=0  # Новая карточка, попадет под суточный лимит
         )
@@ -163,7 +171,8 @@ async def generate_cards(
                     set_id=new_deck.id,
                     question=item["question"],
                     answer=item["answer"],
-                    card_type="qa"
+                    card_type="qa",
+                    topic=final_deck_title,
                 )
                 db.add(card)
                 saved_cards.append(card)
@@ -362,6 +371,88 @@ def get_deck_due_cards(deck_id: int, db: Session = Depends(get_db)):
             for c in cards
         ],
     }
+# 9. Тематические кластеры и коррекция плана по результатам теста (§4.3)
+class TopicAnswer(BaseModel):
+    card_id: int
+    correct: bool
+
+class TopicTestSubmission(BaseModel):
+    deck_id: int
+    topic: str
+    answers: List[TopicAnswer]
+
+@app.get("/api/decks/{deck_id}/topics")
+def get_topics(deck_id: int, min_reviewed: int = 10, db: Session = Depends(get_db)):
+    deck = db.query(FlashcardSet).filter(FlashcardSet.id == deck_id).first()
+    if not deck:
+        return {"error": "Колода не найдена"}
+
+    topics = []
+    for topic in topics_of_deck(deck):
+        cluster = cards_in_topic(deck, topic)
+        topics.append({
+            "topic": topic,
+            "cards": len(cluster),
+            "reviewed": len([c for c in cluster if (c.reps or 0) > 0]),
+            "test_ready": should_start_test(deck, topic, min_reviewed),
+        })
+    return {"deck_id": deck.id, "title": deck.title, "topics": topics}
+
+@app.post("/api/decks/{deck_id}/topic-test")
+def start_topic_test(
+    deck_id: int,
+    topic: str = Form(...),
+    size: int = Form(5),
+    db: Session = Depends(get_db),
+):
+    deck = db.query(FlashcardSet).filter(FlashcardSet.id == deck_id).first()
+    if not deck:
+        return {"error": "Колода не найдена"}
+
+    plan = plan_topic_test(deck, topic, size=size, now=datetime.utcnow())
+    by_id = {c.id: c for c in deck.cards}
+    return {
+        "topic": plan.topic,
+        "mean_recall_expected": plan.mean_recall,
+        "coefficient_if_applied": plan.coefficient,
+        "cards": [
+            {"id": card_id, "question": by_id[card_id].question, "answer": by_id[card_id].answer}
+            for card_id in plan.card_ids
+        ],
+    }
+
+@app.post("/api/topic-test/submit")
+def submit_topic_test(payload: TopicTestSubmission, db: Session = Depends(get_db)):
+    deck = db.query(FlashcardSet).filter(FlashcardSet.id == payload.deck_id).first()
+    if not deck:
+        return {"error": "Колода не найдена"}
+    if not payload.answers:
+        return {"error": "Нет ответов на тест"}
+
+    correct = sum(1 for answer in payload.answers if answer.correct)
+    mean_recall = correct / len(payload.answers)
+
+    result = apply_topic_correction(
+        deck,
+        payload.topic,
+        mean_recall,
+        now=datetime.utcnow(),
+        sample_size=len(payload.answers),
+        sample_card_ids=[answer.card_id for answer in payload.answers],
+    )
+    db.commit()
+
+    return {
+        "success": True,
+        "topic": result.topic,
+        "correct": correct,
+        "total": len(payload.answers),
+        "mean_recall": round(result.mean_recall, 4),
+        "coefficient": round(result.coefficient, 4),
+        "applied": result.applied,
+        "cards_changed": result.cards_changed,
+    }
+
 # ЗАПУСК СЕРВЕРА (СТРОГО В САМОМ КОНЦЕ ФАЙЛА)
 if __name__ == "__main__":
     import uvicorn

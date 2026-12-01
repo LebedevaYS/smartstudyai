@@ -1,5 +1,6 @@
 from datetime import datetime, date
 from sqlalchemy import (
+    Boolean,
     Column,
     Integer,
     String,
@@ -34,6 +35,7 @@ class Flashcard(Base):
     question = Column(String, nullable=False)
     answer = Column(String, nullable=False)
     card_type = Column(String, default="qa")
+    topic = Column(String, nullable=True, index=True)
     due_date = Column(DateTime, default=datetime.utcnow)
     reps = Column(Integer, default=0)
 
@@ -74,12 +76,29 @@ class UserActivity(Base):
     activity_date = Column(Date, unique=True, nullable=False, default=date.today)
 
 
+class TopicTest(Base):
+    """Результат тематического теста и применённая коррекция расписания."""
+
+    __tablename__ = "topic_tests"
+    id = Column(Integer, primary_key=True, index=True)
+    set_id = Column(Integer, ForeignKey("flashcard_sets.id"), index=True)
+    topic = Column(String, nullable=False, index=True)
+    sample_size = Column(Integer, nullable=False, default=0)
+    mean_recall = Column(Float, nullable=False, default=0.0)
+    coefficient = Column(Float, nullable=False, default=1.0)
+    applied = Column(Boolean, nullable=False, default=False)
+    cards_changed = Column(Integer, nullable=False, default=0)
+    sample_card_ids = Column(String, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 FSRS_COLUMNS = {
     "stability": "FLOAT NOT NULL DEFAULT 0",
     "difficulty": "FLOAT NOT NULL DEFAULT 0",
     "lapses": "INTEGER NOT NULL DEFAULT 0",
     "state": "VARCHAR NOT NULL DEFAULT 'new'",
     "last_review": "DATETIME",
+    "topic": "VARCHAR",
 }
 
 
@@ -101,8 +120,24 @@ def migrate(engine=engine) -> None:
         conn.exec_driver_sql(
             "UPDATE flashcards SET state='review' WHERE reps > 0 AND (state IS NULL OR state='new')"
         )
-        conn.exec_driver_sql("UPDATE flashcards SET stability=1.0 WHERE reps > 0 AND stability=0")
-        conn.exec_driver_sql("UPDATE flashcards SET difficulty=5.0 WHERE reps > 0 AND difficulty=0")
+        conn.exec_driver_sql(
+            "UPDATE flashcards SET stability=1.0 WHERE reps > 0 "
+            "AND (stability IS NULL OR stability = 0)"
+        )
+        conn.exec_driver_sql(
+            "UPDATE flashcards SET difficulty=5.0 WHERE reps > 0 "
+            "AND (difficulty IS NULL OR difficulty = 0)"
+        )
+        conn.exec_driver_sql("UPDATE flashcards SET stability=0 WHERE stability IS NULL")
+        conn.exec_driver_sql("UPDATE flashcards SET difficulty=0 WHERE difficulty IS NULL")
+        conn.exec_driver_sql("UPDATE flashcards SET lapses=0 WHERE lapses IS NULL")
+
+        # Тема карточки: у существующих наборов её роль играет название колоды.
+        conn.exec_driver_sql(
+            "UPDATE flashcards SET topic = ("
+            "SELECT title FROM flashcard_sets WHERE flashcard_sets.id = flashcards.set_id"
+            ") WHERE topic IS NULL AND set_id IS NOT NULL"
+        )
 
 
 def init_db() -> None:
