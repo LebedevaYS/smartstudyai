@@ -32,6 +32,7 @@ def card_state(card: Flashcard) -> CardState:
         lapses=card.lapses or 0,
         state=card.state or "new",
         last_review=card.last_review,
+        learning_step=card.learning_step or 0,
     )
 
 
@@ -68,6 +69,7 @@ def apply_review(
     card.state = after.state
     card.last_review = now
     card.due_date = result.due
+    card.learning_step = after.learning_step
 
     log = ReviewLog(
         card_id=card.id,
@@ -85,10 +87,19 @@ def apply_review(
 
 
 def select_due_cards(
-    deck, now: datetime | None = None, new_per_day: int = NEW_CARDS_PER_DAY
+    deck,
+    now: datetime | None = None,
+    new_per_day: int = NEW_CARDS_PER_DAY,
+    until: datetime | None = None,
 ) -> list[Flashcard]:
-    """Карточки к показу: просроченные плюс новые в пределах суточного лимита."""
+    """Карточки к показу: просроченные плюс новые в пределах суточного лимита.
+
+    Параметр until расширяет очередь до карточек, срок которых наступит до
+    указанного момента: так пользователь может позаниматься досрочно, если
+    сегодня он больше не вернётся.
+    """
     now = now or datetime.utcnow()
+    horizon = until or now
     due: list[Flashcard] = []
     fresh: list[Flashcard] = []
 
@@ -96,7 +107,7 @@ def select_due_cards(
         reps = card.reps or 0
         if reps == 0 and (card.state or "new") == "new":
             fresh.append(card)
-        elif card.due_date is None or card.due_date <= now:
+        elif card.due_date is None or card.due_date <= horizon:
             due.append(card)
 
     due.sort(key=lambda card: card.due_date or now)

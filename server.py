@@ -11,7 +11,7 @@ from database import init_db, SessionLocal, FlashcardSet, Flashcard, UserActivit
 from app.scheduling import NEW_CARDS_PER_DAY, apply_review, next_due_at, select_due_cards
 from app.generation import CARDS_SCHEMA, build_prompt, normalize_cards
 from app.rag import build_query, index_material, retrieve_chunks
-from app.timeutil import to_local, to_local_date
+from app.timeutil import end_of_local_day, human_interval, to_local, to_local_date
 from app.topics import (
     apply_topic_correction,
     cards_in_topic,
@@ -369,17 +369,22 @@ def review_card(card_id: int, rating: str = Form(...), db: Session = Depends(get
         "stability": round(card.stability, 4),
         "difficulty": round(card.difficulty, 4),
         "interval_days": round(outcome.interval_days, 4),
+        "next_in": human_interval(outcome.interval_days),
         "next_due": to_local(card.due_date),
     }
 # 8/
 @app.get("/api/decks/{deck_id}/due-cards")
-def get_deck_due_cards(deck_id: int, db: Session = Depends(get_db)):
+def get_deck_due_cards(deck_id: int, early: bool = False, db: Session = Depends(get_db)):
     deck = db.query(FlashcardSet).filter(FlashcardSet.id == deck_id).first()
     if not deck:
         return {"error": "Колода не найдена"}
 
-    cards = select_due_cards(deck, datetime.utcnow(), NEW_CARDS_PER_DAY)
-    upcoming = next_due_at(deck, datetime.utcnow())
+    now = datetime.utcnow()
+    # early=True добавляет карточки, срок которых наступит до конца сегодняшнего
+    # дня: так можно позаниматься досрочно, если вечером пользователь не вернётся.
+    horizon = end_of_local_day(now) if early else now
+    cards = select_due_cards(deck, now, NEW_CARDS_PER_DAY, until=horizon)
+    upcoming = next_due_at(deck, now)
 
     return {
         "deck_id": deck.id,

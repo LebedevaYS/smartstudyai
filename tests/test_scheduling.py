@@ -50,12 +50,13 @@ def test_good_review_updates_card_and_returns_log(session):
     outcome = apply_review(card, Rating.GOOD, NOW)
 
     assert card.reps == 1
-    assert card.state == "review"
+    assert card.state == "learning"
     assert card.stability > 0
     assert 1.0 <= card.difficulty <= 10.0
     assert card.last_review == NOW
+    assert card.learning_step == 1
     assert outcome.due > NOW
-    assert outcome.interval_days >= 1
+    assert outcome.interval_days > 0
     assert outcome.log.rating == int(Rating.GOOD)
     assert outcome.log.stability_after == pytest.approx(card.stability)
     assert outcome.log.interval_days == pytest.approx(outcome.interval_days)

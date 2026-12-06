@@ -52,6 +52,9 @@ MAX_DIFFICULTY = 10.0
 RELEARN_MINUTES = 10
 MIN_REVIEW_INTERVAL_DAYS = 1.0
 
+# Шаги обучения для нового материала: короткие показы внутри дня.
+LEARNING_MINUTES = {1: 1, 2: 6, 3: 10}
+
 
 class Rating(IntEnum):
     """Когнитивная оценка ответа, как в статье: G ∈ {1, 2, 3, 4}."""
@@ -92,6 +95,7 @@ class CardState:
     lapses: int = 0
     state: str = "new"
     last_review: datetime | None = None
+    learning_step: int = 0
 
 
 @dataclass(frozen=True)
@@ -203,31 +207,95 @@ def review(
     rating = Rating.parse(rating)
     elapsed = elapsed_days_since(state, now)
 
+    # Новый материал сначала закрепляется короткими показами (шаги обучения),
+    # и только после выпуска начинает работать долговременная модель FSRS.
     if state.state == "new" or state.stability <= 0:
         stability = initial_stability(rating, weights)
         difficulty = initial_difficulty(rating, weights)
-        if rating is Rating.AGAIN:
+
+        if rating is Rating.EASY:
+            interval = max(MIN_REVIEW_INTERVAL_DAYS, next_interval_days(stability, desired_retention))
             new_state = CardState(
                 stability=stability,
                 difficulty=difficulty,
                 reps=state.reps + 1,
                 lapses=state.lapses,
-                state="learning",
+                state="review",
                 last_review=now,
+                learning_step=0,
             )
-            due = now + timedelta(minutes=RELEARN_MINUTES)
-            return ReviewResult(new_state, due, RELEARN_MINUTES / 1440.0)
+            return ReviewResult(new_state, now + timedelta(days=interval), interval)
 
-        interval = max(MIN_REVIEW_INTERVAL_DAYS, next_interval_days(stability, desired_retention))
+        minutes = LEARNING_MINUTES[rating]
         new_state = CardState(
             stability=stability,
             difficulty=difficulty,
             reps=state.reps + 1,
             lapses=state.lapses,
-            state="review",
+            state="learning",
             last_review=now,
+            learning_step=1,
         )
-        return ReviewResult(new_state, now + timedelta(days=interval), interval)
+        return ReviewResult(new_state, now + timedelta(minutes=minutes), minutes / 1440.0)
+
+    if state.state == "learning":
+        if rating in (Rating.GOOD, Rating.EASY):
+            stability = initial_stability(rating, weights)
+            difficulty = initial_difficulty(rating, weights)
+            interval = max(MIN_REVIEW_INTERVAL_DAYS, next_interval_days(stability, desired_retention))
+            new_state = CardState(
+                stability=stability,
+                difficulty=difficulty,
+                reps=state.reps + 1,
+                lapses=state.lapses,
+                state="review",
+                last_review=now,
+                learning_step=0,
+            )
+            return ReviewResult(new_state, now + timedelta(days=interval), interval)
+
+        minutes = LEARNING_MINUTES[rating]
+        new_state = CardState(
+            stability=(
+                initial_stability(rating, weights)
+                if rating is Rating.AGAIN
+                else state.stability
+            ),
+            difficulty=next_difficulty(state.difficulty, rating, weights),
+            reps=state.reps + 1,
+            lapses=state.lapses,
+            state="learning",
+            last_review=now,
+            learning_step=1 if rating is Rating.AGAIN else max(state.learning_step or 0, 1),
+        )
+        return ReviewResult(new_state, now + timedelta(minutes=minutes), minutes / 1440.0)
+
+    if state.state == "relearning":
+        if rating in (Rating.GOOD, Rating.EASY):
+            interval = max(MIN_REVIEW_INTERVAL_DAYS, next_interval_days(state.stability, desired_retention))
+            new_state = CardState(
+                stability=state.stability,
+                difficulty=next_difficulty(state.difficulty, rating, weights),
+                reps=state.reps + 1,
+                lapses=state.lapses,
+                state="review",
+                last_review=now,
+                learning_step=0,
+            )
+            return ReviewResult(new_state, now + timedelta(days=interval), interval)
+
+        new_state = CardState(
+            stability=state.stability,
+            difficulty=next_difficulty(state.difficulty, rating, weights),
+            reps=state.reps + 1,
+            lapses=state.lapses,
+            state="relearning",
+            last_review=now,
+            learning_step=1,
+        )
+        return ReviewResult(
+            new_state, now + timedelta(minutes=RELEARN_MINUTES), RELEARN_MINUTES / 1440.0
+        )
 
     recall_probability = retrievability(elapsed, state.stability)
 
@@ -241,6 +309,7 @@ def review(
             lapses=state.lapses + 1,
             state="relearning",
             last_review=now,
+            learning_step=1,
         )
         due = now + timedelta(minutes=RELEARN_MINUTES)
         return ReviewResult(new_state, due, RELEARN_MINUTES / 1440.0)
@@ -257,6 +326,7 @@ def review(
         lapses=state.lapses,
         state="review",
         last_review=now,
+        learning_step=0,
     )
     return ReviewResult(new_state, now + timedelta(days=interval), interval)
 

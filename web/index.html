@@ -527,6 +527,25 @@ async function startDeckSession(deckId) {
             notify(`▶️ Сессия на сегодня: «${data.title}» (${sessionTotal} карт.)`);
         } else {
             const nextDue = data.next_due ? ` Ближайшая карточка: ${data.next_due}.` : '';
+            const early = await fetch(`http://localhost:8000/api/decks/${deckId}/due-cards?early=true`).then(r => r.json()).catch(() => null);
+            const earlyCards = early && early.cards ? early.cards : [];
+            if (earlyCards.length > 0) {
+                const question = `Сейчас повторять нечего, но на сегодня запланировано ${earlyCards.length} карт. Показать их досрочно?`;
+                if (window.confirm(question + nextDue)) {
+                    generatedCards = earlyCards;
+                    currentCardIndex = 0;
+                    sessionTotal = earlyCards.length;
+                    sessionCompleted = 0;
+                    updateTodayRing(sessionCompleted, sessionTotal);
+                    const mainTitle = document.getElementById('reviewTitle');
+                    if (mainTitle) mainTitle.textContent = early.title;
+                    const sideLabel = document.getElementById('currentTopicLabel');
+                    if (sideLabel) sideLabel.textContent = early.title;
+                    renderCurrentCard();
+                    showView('review');
+                    return;
+                }
+            }
             notify(`На сегодня очередь пуста: все карточки запланированы на будущие даты.${nextDue}`);
         }
     } catch (err) {
@@ -692,7 +711,7 @@ document.querySelectorAll('[data-rating]').forEach(b => {
                 notify(`Оценка «${ratingValue}» сохранена. Следующий показ: ${data.next_due}`);
                 const meta = document.getElementById('reviewMeta');
                 if (meta) {
-                    meta.innerHTML = `Стабильность S = <strong>${data.stability}</strong> дн · сложность D = <strong>${data.difficulty}</strong> · состояние: ${data.state} · через ${data.interval_days} дн`;
+                    meta.innerHTML = `Стабильность S = <strong>${data.stability}</strong> дн · сложность D = <strong>${data.difficulty}</strong> · состояние: ${data.state} · следующая карточка через ${data.next_in || data.interval_days + ' дн'}`;
                 }
             } else {
                 notify(`⚠️ Ошибка бэкенда: ${data.error}`);

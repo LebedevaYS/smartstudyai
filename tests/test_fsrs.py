@@ -42,7 +42,7 @@ def test_first_review_schedules_next_show_in_future():
     assert result.state.stability > 0
     assert 1.0 <= result.state.difficulty <= 10.0
     assert result.state.reps == 1
-    assert result.state.state == "review"
+    assert result.state.state == "learning"
 
 
 def test_easy_interval_is_longer_than_good_and_hard():
@@ -65,7 +65,7 @@ def test_again_returns_card_within_the_hour():
 
 def test_forgetting_a_reviewed_card_counts_a_lapse_and_shortens_stability():
     now = datetime(2026, 12, 1, 12, 0)
-    learned = review(new_state(), Rating.GOOD, now=now)
+    learned = review(new_state(), Rating.EASY, now=now)
     later = now + timedelta(days=learned.interval_days)
 
     forgotten = review(learned.state, Rating.AGAIN, now=later)
@@ -90,7 +90,7 @@ def test_difficulty_stays_inside_bounds_over_many_reviews():
 
 def test_recall_after_long_gap_grows_stability_slower_than_immediate_recall():
     now = datetime(2026, 12, 1, 12, 0)
-    learned = review(new_state(), Rating.GOOD, now=now)
+    learned = review(new_state(), Rating.EASY, now=now)
 
     soon = review(learned.state, Rating.GOOD, now=now + timedelta(days=1))
     late = review(learned.state, Rating.GOOD, now=now + timedelta(days=30))

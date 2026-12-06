@@ -55,6 +55,7 @@ class Flashcard(Base):
     lapses = Column(Integer, nullable=False, default=0, server_default="0")
     state = Column(String, nullable=False, default="new", server_default="new")
     last_review = Column(DateTime, nullable=True)
+    learning_step = Column(Integer, nullable=False, default=0, server_default="0")
 
     set = relationship("FlashcardSet", back_populates="cards")
     logs = relationship("ReviewLog", back_populates="card", cascade="all, delete-orphan")
@@ -189,6 +190,11 @@ def migrate(engine=engine) -> None:
         conn.exec_driver_sql("UPDATE flashcards SET stability=0 WHERE stability IS NULL")
         conn.exec_driver_sql("UPDATE flashcards SET difficulty=0 WHERE difficulty IS NULL")
         conn.exec_driver_sql("UPDATE flashcards SET lapses=0 WHERE lapses IS NULL")
+        conn.exec_driver_sql("UPDATE flashcards SET learning_step=0 WHERE learning_step IS NULL")
+        conn.exec_driver_sql(
+            "UPDATE flashcards SET learning_step=1 "
+            "WHERE learning_step=0 AND state IN ('learning', 'relearning')"
+        )
 
         # Тема карточки: у существующих наборов её роль играет название колоды.
         conn.exec_driver_sql(
