@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from pypdf import PdfReader
 from database import init_db, SessionLocal, FlashcardSet, Flashcard, UserActivity
 from app.scheduling import NEW_CARDS_PER_DAY, apply_review, select_due_cards
+from app.generation import CARDS_SCHEMA, build_prompt, normalize_cards
+from app.rag import build_query, index_material, retrieve_chunks
 from app.topics import (
     apply_topic_correction,
     cards_in_topic,
@@ -98,99 +100,119 @@ def import_deck(data: ImportDeckRequest, db: Session = Depends(get_db)):
         "deck_id": new_deck.id,
         "imported_count": len(data.cards)
     }
-# 1. Генерация карточек
+# 1. Генерация карточек по фрагментам источника (RAG)
 @app.post("/api/generate-cards")
 async def generate_cards(
     file: UploadFile = File(None),
     text_input: str = Form(None),
     topic: str = Form(None),
+    top_k: int = Form(5),
     db: Session = Depends(get_db)
 ):
-    content = ""
-    if file:
-        content = extract_text_from_file(file)
-    elif text_input:
-        content = text_input
-
-    if not content.strip():
+    if not file and not (text_input and text_input.strip()):
         return {"error": "Не удалось извлечь текст из источника"}
 
-    content_chunk = content[:2000]
-    topic_instruction = f"Тема: {topic}" if (topic and topic.strip()) else "Придумай краткое название темы (2-4 слова) на русском языке на основе текста."
+    filename = (file.filename or "upload.bin") if file else "text_input.txt"
+    payload_bytes = await file.read() if file else text_input.encode("utf-8")
 
-    prompt = f"""Ты — ИИ-ассистент. Проанализируй текст и верни СТРОГО JSON-объект.
+    # Колода создаётся до индексации: чанки привязываются к её id.
+    working_title = (topic or "").strip() or "Новая колода"
+    new_deck = FlashcardSet(title=working_title)
+    db.add(new_deck)
+    db.commit()
+    db.refresh(new_deck)
 
-{topic_instruction}
+    try:
+        chunks = index_material(db, new_deck.id, filename, payload_bytes)
+        db.commit()
+    except ValueError as exc:
+        db.delete(new_deck)
+        db.commit()
+        return {"error": str(exc)}
 
-Текст:
-{content_chunk}
+    query = build_query(topic, payload_bytes.decode("utf-8", errors="replace"))
+    retrieved = retrieve_chunks(db, new_deck.id, query, k=max(1, min(top_k, 10)))
 
-Формат ответа JSON:
-{{
-  "deck_title": "Название темы",
-  "cards": [
-    {{"question": "Вопрос 1", "answer": "Ответ 1"}},
-    {{"question": "Вопрос 2", "answer": "Ответ 2"}}
-  ]
-}}
-"""
+    if not retrieved:
+        db.delete(new_deck)
+        db.commit()
+        return {"error": "Не найдено ни одного релевантного фрагмента"}
+
+    context_chunks = [item.chunk for item in retrieved]
+    prompt = build_prompt(context_chunks, topic, card_limit=8)
 
     payload = {
         "model": MODEL_NAME,
         "prompt": prompt,
         "stream": False,
-        "format": "json",
+        "format": CARDS_SCHEMA,
         "options": {"temperature": 0.2}
     }
 
     try:
-        response = requests.post(OLLAMA_URL, json=payload, timeout=60)
+        response = requests.post(OLLAMA_URL, json=payload, timeout=180)
+        if response.status_code != 200:
+            # Старые сборки Ollama не принимают JSON-схему: откат к режиму json.
+            payload["format"] = "json"
+            response = requests.post(OLLAMA_URL, json=payload, timeout=180)
+
         raw_text = response.json().get("response", "")
-        data = json.loads(raw_text)
+        model_answer = json.loads(raw_text)
+        cards_data = normalize_cards(model_answer, len(context_chunks))
 
-        ai_title = data.get("deck_title") or data.get("title") or data.get("topic") or data.get("name")
+        if not cards_data:
+            db.delete(new_deck)
+            db.commit()
+            return {"error": "Модель не вернула ни одной валидной карточки"}
 
-        if topic and topic.strip():
-            final_deck_title = topic.strip()
-        elif ai_title and isinstance(ai_title, str) and len(ai_title.strip()) > 0:
-            final_deck_title = ai_title.strip()
-        else:
-            final_deck_title = "Новая колода"
+        ai_title = str(model_answer.get("deck_title") or "").strip()
+        if not (topic and topic.strip()) and ai_title:
+            new_deck.title = ai_title[:120]
+        final_deck_title = new_deck.title
 
-        new_deck = FlashcardSet(title=final_deck_title)
-        db.add(new_deck)
-        db.commit()
-        db.refresh(new_deck)
-
-        cards_data = data.get("cards", [])
         saved_cards = []
-        
         for item in cards_data:
-            if isinstance(item, dict) and "question" in item and "answer" in item:
-                card = Flashcard(
-                    set_id=new_deck.id,
-                    question=item["question"],
-                    answer=item["answer"],
-                    card_type="qa",
-                    topic=final_deck_title,
-                )
-                db.add(card)
-                saved_cards.append(card)
+            source_chunk = None
+            if item["source_index"] is not None:
+                source_chunk = context_chunks[item["source_index"] - 1]
+            card = Flashcard(
+                set_id=new_deck.id,
+                question=item["question"],
+                answer=item["answer"],
+                card_type=item["card_type"],
+                topic=final_deck_title,
+                source_chunk_id=source_chunk.id if source_chunk else None,
+            )
+            db.add(card)
+            saved_cards.append(card)
 
         db.commit()
 
-        created_time_str = new_deck.created_at.strftime("%d.%m.%Y %H:%M") if hasattr(new_deck, 'created_at') and new_deck.created_at else datetime.now().strftime("%d.%m.%Y %H:%M")
+        created_time_str = new_deck.created_at.strftime("%d.%m.%Y %H:%M") if new_deck.created_at else datetime.now().strftime("%d.%m.%Y %H:%M")
 
         return {
-            "success": True, 
+            "success": True,
             "deck_id": new_deck.id,
             "deck_title": final_deck_title,
             "created_at": created_time_str,
+            "chunks_indexed": len(chunks),
+            "chunks_used": len(context_chunks),
             "cards_count": len(saved_cards),
-            "cards": [{"id": c.id, "question": c.question, "answer": c.answer} for c in saved_cards]
+            "cards": [
+                {
+                    "id": c.id,
+                    "question": c.question,
+                    "answer": c.answer,
+                    "source_page": next(
+                        (ch.page for ch in context_chunks if ch.id == c.source_chunk_id), None
+                    ),
+                }
+                for c in saved_cards
+            ],
         }
 
     except Exception as e:
+        db.rollback()
         return {"error": f"Ошибка сервера: {str(e)}"}
 
 # 2. Получение списка всех колод
@@ -451,6 +473,30 @@ def submit_topic_test(payload: TopicTestSubmission, db: Session = Depends(get_db
         "coefficient": round(result.coefficient, 4),
         "applied": result.applied,
         "cards_changed": result.cards_changed,
+    }
+
+# 10. Источник карточки для разбора ошибки (уровень RAG)
+@app.get("/api/cards/{card_id}/source")
+def get_card_source(card_id: int, db: Session = Depends(get_db)):
+    from database import DocumentChunk
+
+    card = db.query(Flashcard).filter(Flashcard.id == card_id).first()
+    if not card:
+        return {"error": "Карточка не найдена"}
+    if not card.source_chunk_id:
+        return {"error": "У карточки нет ссылки на источник"}
+
+    chunk = db.query(DocumentChunk).filter(DocumentChunk.id == card.source_chunk_id).first()
+    if not chunk:
+        return {"error": "Фрагмент источника не найден"}
+
+    return {
+        "card_id": card.id,
+        "chunk_id": chunk.id,
+        "text": chunk.text,
+        "page": chunk.page,
+        "heading_path": chunk.heading_path,
+        "source_name": chunk.source_name,
     }
 
 # ЗАПУСК СЕРВЕРА (СТРОГО В САМОМ КОНЦЕ ФАЙЛА)

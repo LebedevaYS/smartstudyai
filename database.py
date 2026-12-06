@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    LargeBinary,
     create_engine,
 )
 from sqlalchemy.ext.declarative import declarative_base
@@ -36,6 +37,7 @@ class Flashcard(Base):
     answer = Column(String, nullable=False)
     card_type = Column(String, default="qa")
     topic = Column(String, nullable=True, index=True)
+    source_chunk_id = Column(Integer, ForeignKey("document_chunks.id"), nullable=True)
     due_date = Column(DateTime, default=datetime.utcnow)
     reps = Column(Integer, default=0)
 
@@ -68,6 +70,21 @@ class ReviewLog(Base):
     state_after = Column(String, nullable=False, default="new")
 
     card = relationship("Flashcard", back_populates="logs")
+
+
+class DocumentChunk(Base):
+    """Фрагмент источника с векторным представлением для RAG."""
+
+    __tablename__ = "document_chunks"
+    id = Column(Integer, primary_key=True, index=True)
+    set_id = Column(Integer, ForeignKey("flashcard_sets.id"), index=True)
+    chunk_index = Column(Integer, nullable=False, default=0)
+    text = Column(String, nullable=False)
+    page = Column(Integer, nullable=True)
+    heading_path = Column(String, nullable=True)
+    source_name = Column(String, nullable=True)
+    embedding = Column(LargeBinary, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class UserActivity(Base):
