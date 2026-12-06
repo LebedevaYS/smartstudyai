@@ -101,3 +101,24 @@ def select_due_cards(
 
     due.sort(key=lambda card: card.due_date or now)
     return due + fresh[: max(0, new_per_day)]
+
+
+def next_due_at(deck, now: datetime | None = None) -> datetime | None:
+    """Ближайший показ в колоде, включая карточки с будущей датой.
+
+    Нужен, чтобы интерфейс мог объяснить пустую очередь: не «всё изучено»,
+    а «следующая карточка в 13:19».
+    """
+    now = now or datetime.utcnow()
+    candidates: list[datetime] = []
+
+    for card in deck.cards:
+        reps = card.reps or 0
+        if reps == 0 and (card.state or "new") == "new":
+            candidates.append(now)
+        elif card.due_date is not None:
+            candidates.append(card.due_date)
+
+    if not candidates:
+        return None
+    return min(candidates)

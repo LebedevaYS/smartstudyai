@@ -526,7 +526,8 @@ async function startDeckSession(deckId) {
             showView('review');
             notify(`▶️ Сессия на сегодня: «${data.title}» (${sessionTotal} карт.)`);
         } else {
-            notify('🎉 Ура! В этой колоде нет карточек для повторения на сегодня.');
+            const nextDue = data.next_due ? ` Ближайшая карточка: ${data.next_due}.` : '';
+            notify(`На сегодня очередь пуста: все карточки запланированы на будущие даты.${nextDue}`);
         }
     } catch (err) {
         notify('❌ Ошибка при загрузке карточек');

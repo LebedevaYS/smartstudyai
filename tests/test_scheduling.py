@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.fsrs import Rating
-from app.scheduling import apply_review, select_due_cards
+from app.scheduling import NEW_CARDS_PER_DAY, apply_review, next_due_at, select_due_cards
 from database import Base, Flashcard, FlashcardSet
 
 
@@ -139,3 +139,24 @@ def test_interval_grows_after_consecutive_good_reviews(session):
     second = apply_review(card, Rating.GOOD, NOW + timedelta(days=first.interval_days))
 
     assert second.interval_days > first.interval_days
+
+
+def test_next_due_at_returns_earliest_future_card(session):
+    deck = make_deck(session)
+    make_card(session, deck, reps=2, state="review", stability=3.0, due_date=NOW + timedelta(days=2))
+    soon = make_card(session, deck, reps=2, state="review", stability=3.0, due_date=NOW + timedelta(minutes=10))
+
+    assert next_due_at(deck, NOW) == soon.due_date
+
+
+def test_next_due_at_is_none_when_nothing_is_scheduled(session):
+    deck = make_deck(session)
+
+    assert next_due_at(deck, NOW) is None
+
+
+def test_next_due_at_includes_new_cards(session):
+    deck = make_deck(session)
+    make_card(session, deck)
+
+    assert next_due_at(deck, NOW) == NOW

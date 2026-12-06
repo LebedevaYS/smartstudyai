@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from pypdf import PdfReader
 from database import init_db, SessionLocal, FlashcardSet, Flashcard, UserActivity
-from app.scheduling import NEW_CARDS_PER_DAY, apply_review, select_due_cards
+from app.scheduling import NEW_CARDS_PER_DAY, apply_review, next_due_at, select_due_cards
 from app.generation import CARDS_SCHEMA, build_prompt, normalize_cards
 from app.rag import build_query, index_material, retrieve_chunks
 from app.topics import (
@@ -378,10 +378,12 @@ def get_deck_due_cards(deck_id: int, db: Session = Depends(get_db)):
         return {"error": "Колода не найдена"}
 
     cards = select_due_cards(deck, datetime.utcnow(), NEW_CARDS_PER_DAY)
+    upcoming = next_due_at(deck, datetime.utcnow())
 
     return {
         "deck_id": deck.id,
         "title": deck.title,
+        "next_due": upcoming.strftime("%d.%m.%Y %H:%M") if upcoming else None,
         "cards": [
             {
                 "id": c.id,
