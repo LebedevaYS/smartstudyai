@@ -11,6 +11,7 @@ from database import init_db, SessionLocal, FlashcardSet, Flashcard, UserActivit
 from app.scheduling import NEW_CARDS_PER_DAY, apply_review, next_due_at, select_due_cards
 from app.generation import CARDS_SCHEMA, build_prompt, normalize_cards
 from app.rag import build_query, index_material, retrieve_chunks
+from app.timeutil import to_local, to_local_date
 from app.topics import (
     apply_topic_correction,
     cards_in_topic,
@@ -189,7 +190,7 @@ async def generate_cards(
 
         db.commit()
 
-        created_time_str = new_deck.created_at.strftime("%d.%m.%Y %H:%M") if new_deck.created_at else datetime.now().strftime("%d.%m.%Y %H:%M")
+        created_time_str = to_local(new_deck.created_at) or to_local(datetime.utcnow())
 
         return {
             "success": True,
@@ -222,7 +223,7 @@ def get_decks(db: Session = Depends(get_db)):
     decks = db.query(FlashcardSet).order_by(FlashcardSet.id.desc()).all()
     result = []
     for d in decks:
-        created_str = d.created_at.strftime("%d.%m.%Y %H:%M") if hasattr(d, 'created_at') and d.created_at else "Недавно"
+        created_str = to_local(d.created_at) or "Недавно"
         result.append({
             "id": d.id,
             "title": d.title,
@@ -313,7 +314,7 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
             "due_cards": due_cards,
             "completed_today": deck_completed,
             "planned_today": deck_planned_total,
-            "created_at": d.created_at.strftime("%d.%m.%Y") if hasattr(d, 'created_at') and d.created_at else "Недавно"
+            "created_at": to_local_date(d.created_at) or "Недавно"
         })
 
     streak = calculate_streak(db)
@@ -368,7 +369,7 @@ def review_card(card_id: int, rating: str = Form(...), db: Session = Depends(get
         "stability": round(card.stability, 4),
         "difficulty": round(card.difficulty, 4),
         "interval_days": round(outcome.interval_days, 4),
-        "next_due": card.due_date.strftime("%d.%m.%Y %H:%M"),
+        "next_due": to_local(card.due_date),
     }
 # 8/
 @app.get("/api/decks/{deck_id}/due-cards")
@@ -383,7 +384,7 @@ def get_deck_due_cards(deck_id: int, db: Session = Depends(get_db)):
     return {
         "deck_id": deck.id,
         "title": deck.title,
-        "next_due": upcoming.strftime("%d.%m.%Y %H:%M") if upcoming else None,
+        "next_due": to_local(upcoming),
         "cards": [
             {
                 "id": c.id,
