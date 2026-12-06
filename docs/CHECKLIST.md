@@ -95,7 +95,7 @@
 
 ```
 cd D:\SmartStudyAI
-.venv\Scripts\python.exe -c "import sqlite3;c=sqlite3.connect('smartstudy.db');print(c.execute('select count(*) from flashcards').fetchone());print(c.execute('select rating,round(stability_after,3),round(interval_days,3) from review_log order by id desc limit 5').fetchall())"
+.venv\Scripts\python.exe -c "import sqlite3;c=sqlite3.connect('data/smartstudy.db');print(c.execute('select count(*) from flashcards').fetchone());print(c.execute('select rating,round(stability_after,3),round(interval_days,3) from review_log order by id desc limit 5').fetchall())"
 ```
 
 Ожидаемо: число карточек растёт после генерации, в журнале появляются записи с оценками 1–4 и пересчитанной стабильностью.

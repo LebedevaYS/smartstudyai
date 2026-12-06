@@ -1,4 +1,7 @@
 from datetime import datetime, date
+import os
+import pathlib
+
 from sqlalchemy import (
     Boolean,
     Column,
@@ -14,7 +17,11 @@ from sqlalchemy import (
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 
-DATABASE_URL = "sqlite:///./smartstudy.db"
+# Путь к базе можно переопределить переменной окружения: так проще держать
+# отдельные базы для работы, тестов и демонстрации.
+DB_PATH = pathlib.Path(os.environ.get("SMARTSTUDY_DB", "data/smartstudy.db"))
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
