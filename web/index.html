@@ -68,6 +68,8 @@
     <nav class="nav" aria-label="Основная навигация">
         <button data-view="upload">Загрузка</button>
         <button class="active" data-view="dashboard">Обучение</button>
+        <button data-view="topics">Темы</button>
+        <button data-view="source">Источник</button>
         <button data-view="library">Библиотека</button>
         <button data-view="profile">Профиль</button>
     </nav>
@@ -233,17 +235,75 @@
             </article>
 
             <div class="ratings">
-                <button class="rating again" data-rating="Снова"><span>Снова</span><small>1 мин</small></button>
-                <button class="rating hard" data-rating="Трудно"><span>Трудно</span><small>2 дн</small></button>
-                <button class="rating good" data-rating="Хорошо"><span>Хорошо</span><small>4 дн</small></button>
-                <button class="rating easy" data-rating="Легко"><span>Легко</span><small>7 дн</small></button>
+                <button class="rating again" data-rating="Снова"><span>Снова</span></button>
+                <button class="rating hard" data-rating="Трудно"><span>Трудно</span></button>
+                <button class="rating good" data-rating="Хорошо"><span>Хорошо</span></button>
+                <button class="rating easy" data-rating="Легко"><span>Легко</span></button>
             </div>
+            <div class="review-tip" id="reviewMeta">Оценка пересчитает стабильность и сложность карточки по FSRS.</div>
         </div>
     </div>
 </section>
 
 <section class="view" id="library" aria-label="Библиотека"><div class="page-heading"><div><h1>Библиотека</h1></div></div></section>
 <section class="view" id="profile" aria-label="Профиль"><div class="page-heading"><div><h1>Профиль</h1></div></div></section>
+
+<!-- СЕКЦИЯ 4. ТЕМАТИЧЕСКИЕ ТЕСТЫ И КОРРЕКЦИЯ ПЛАНА -->
+<section class="view" id="topics" aria-label="Тематические тесты">
+    <div class="page-heading"><div><h1>Тематические тесты</h1><p>Проверка кластера и коррекция расписания по результатам</p></div></div>
+    <div class="dashboard-grid">
+        <section>
+            <article class="panel" style="padding:18px">
+                <div class="section-title" style="margin-top:0">
+                    <div><div class="eyebrow">Колода</div><h2 id="topicsDeckTitle">Выберите колоду</h2></div>
+                    <select id="topicsDeckSelect" style="min-width:230px;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:11px"></select>
+                </div>
+                <div id="topicsList"><div class="micro">Загрузка тем…</div></div>
+            </article>
+
+            <article class="panel" id="topicTestBox" style="padding:18px;margin-top:14px;display:none">
+                <div class="eyebrow" id="topicTestLabel">Проверка темы</div>
+                <div class="quiz-question" id="topicTestQuestion" style="font-size:18px;font-weight:700;margin:8px 0 16px"></div>
+                <div style="display:flex;gap:10px">
+                    <button class="btn" id="topicKnowBtn">Помню</button>
+                    <button class="btn ghost" id="topicDontKnowBtn">Не помню</button>
+                </div>
+                <div class="micro" id="topicTestProgress" style="margin-top:10px"></div>
+            </article>
+
+            <article class="panel" id="topicResultBox" style="padding:18px;margin-top:14px;display:none">
+                <div class="eyebrow">Результат теста</div>
+                <div id="topicResultText" style="font-size:13px;margin-top:8px"></div>
+                <button class="btn secondary small" style="margin-top:12px" data-go="dashboard">Вернуться к обучению</button>
+            </article>
+        </section>
+
+        <aside class="side-stack">
+            <article class="panel side-panel">
+                <h3>Как это работает</h3>
+                <p class="micro" style="line-height:1.7">Система берёт выборку карточек темы, считает долю верных ответов и корректирует стабильность памяти всего кластера: при слабом результате интервалы сокращаются, при очень высоком — растягиваются.</p>
+            </article>
+            <article class="panel advisor">
+                <div class="advisor-label">Формула</div>
+                <p>k = 0.9 / p̄, ограничение [0.5, 2.0]. Внутри коридора 0.7–0.95 расписание не меняется.</p>
+            </article>
+        </aside>
+    </div>
+</section>
+
+<!-- СЕКЦИЯ 5. ИСТОЧНИК КАРТОЧКИ -->
+<section class="view" id="source" aria-label="Источник карточки">
+    <div class="page-heading"><div><h1>Источник карточки</h1><p>Фрагмент, из которого собрана карточка</p></div></div>
+    <div class="result-grid">
+        <aside class="panel errors-panel">
+            <h3>КАРТОЧКИ КОЛОДЫ</h3>
+            <div id="sourceCardList"><div class="micro">Выберите колоду на странице «Темы»</div></div>
+        </aside>
+        <article class="panel explain-panel">
+            <div id="sourceContent" class="micro">Выберите карточку слева, чтобы увидеть исходный фрагмент.</div>
+        </article>
+    </div>
+</section>
 
 <input id="fileInput" type="file" accept=".pdf,.docx,.pptx,.mp4,.txt,.json">
 </main>
@@ -629,6 +689,10 @@ document.querySelectorAll('[data-rating]').forEach(b => {
 
             if (data.success) {
                 notify(`Оценка «${ratingValue}» сохранена. Следующий показ: ${data.next_due}`);
+                const meta = document.getElementById('reviewMeta');
+                if (meta) {
+                    meta.innerHTML = `Стабильность S = <strong>${data.stability}</strong> дн · сложность D = <strong>${data.difficulty}</strong> · состояние: ${data.state} · через ${data.interval_days} дн`;
+                }
             } else {
                 notify(`⚠️ Ошибка бэкенда: ${data.error}`);
             }
@@ -652,6 +716,219 @@ document.querySelectorAll('[data-rating]').forEach(b => {
         }
     });
 });
+
+// ===== Тематические тесты и источник карточки =====
+let topicDeckId = null;
+let topicPlanCards = [];
+let topicAnswers = [];
+let topicIndex = 0;
+let topicName = null;
+
+async function loadTopicDecks() {
+    const select = document.getElementById('topicsDeckSelect');
+    if (!select) return;
+    try {
+        const response = await fetch('http://localhost:8000/api/decks');
+        const data = await response.json();
+        const decks = data.decks || [];
+        if (!decks.length) {
+            document.getElementById('topicsList').innerHTML = '<div class="micro">Колод пока нет. Загрузите лекцию.</div>';
+            return;
+        }
+        select.innerHTML = decks.map(d => `<option value="${d.id}">${d.title} · ${d.cards_count} карт.</option>`).join('');
+        topicDeckId = decks[0].id;
+        select.onchange = async () => {
+            topicDeckId = Number(select.value);
+            await refreshTopics();
+            await loadSourceCards();
+        };
+        await refreshTopics();
+        await loadSourceCards();
+    } catch (err) {
+        document.getElementById('topicsList').innerHTML = '<div class="micro" style="color:var(--red)">Сервер недоступен</div>';
+    }
+}
+
+async function refreshTopics() {
+    const list = document.getElementById('topicsList');
+    if (!topicDeckId || !list) return;
+    try {
+        const response = await fetch(`http://localhost:8000/api/decks/${topicDeckId}/topics`);
+        const data = await response.json();
+        document.getElementById('topicsDeckTitle').textContent = data.title || 'Колода';
+        const topics = data.topics || [];
+        if (!topics.length) {
+            list.innerHTML = '<div class="micro">В колоде нет карточек с темами.</div>';
+            return;
+        }
+        list.innerHTML = topics.map((topic, index) => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)">
+                <div>
+                    <div style="font-size:12px;font-weight:700">${topic.topic}</div>
+                    <div class="micro">Карточек: ${topic.cards} · изучено: ${topic.reviewed}${topic.test_ready ? ' · готово к тесту' : ''}</div>
+                </div>
+                <button class="btn secondary small" data-topic-index="${index}">Проверить тему</button>
+            </div>`).join('');
+        list.onclick = (event) => {
+            const index = event.target.dataset ? event.target.dataset.topicIndex : undefined;
+            if (index === undefined) return;
+            startTopicTest(topics[Number(index)].topic);
+        };
+    } catch (err) {
+        list.innerHTML = '<div class="micro" style="color:var(--red)">Не удалось получить темы</div>';
+    }
+}
+
+async function startTopicTest(topic) {
+    const formData = new FormData();
+    formData.append('topic', topic);
+    formData.append('size', '5');
+    try {
+        const response = await fetch(`http://localhost:8000/api/decks/${topicDeckId}/topic-test`, { method: 'POST', body: formData });
+        const data = await response.json();
+        if (data.error || !data.cards || !data.cards.length) {
+            notify(data.error || 'Нет карточек для теста');
+            return;
+        }
+        topicName = data.topic;
+        topicPlanCards = data.cards;
+        topicAnswers = [];
+        topicIndex = 0;
+        document.getElementById('topicResultBox').style.display = 'none';
+        document.getElementById('topicTestBox').style.display = 'block';
+        renderTopicQuestion();
+    } catch (err) {
+        notify('Ошибка запуска теста');
+    }
+}
+
+function renderTopicQuestion() {
+    const card = topicPlanCards[topicIndex];
+    document.getElementById('topicTestLabel').textContent = `ТЕМА: ${topicName}`;
+    document.getElementById('topicTestQuestion').textContent = card.question;
+    document.getElementById('topicTestProgress').textContent =
+        `Вопрос ${topicIndex + 1} из ${topicPlanCards.length}. Ответ: «${card.answer}»`;
+}
+
+function answerTopic(correct) {
+    const card = topicPlanCards[topicIndex];
+    topicAnswers.push({ card_id: card.id, correct });
+    topicIndex += 1;
+    if (topicIndex < topicPlanCards.length) {
+        renderTopicQuestion();
+    } else {
+        submitTopicTest();
+    }
+}
+
+async function submitTopicTest() {
+    try {
+        const response = await fetch('http://localhost:8000/api/topic-test/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ deck_id: topicDeckId, topic: topicName, answers: topicAnswers })
+        });
+        const data = await response.json();
+        document.getElementById('topicTestBox').style.display = 'none';
+        const box = document.getElementById('topicResultBox');
+        box.style.display = 'block';
+        const text = document.getElementById('topicResultText');
+        if (data.error) {
+            text.textContent = data.error;
+        } else {
+            const verdict = data.applied
+                ? (data.cards_changed > 0
+                    ? `Расписание скорректировано: коэффициент ${data.coefficient}. Изменено карточек: ${data.cards_changed}.`
+                    : `Коэффициент ${data.coefficient}, но менять пока нечего: в теме нет карточек с накопленной стабильностью.`)
+                : 'Результат в коридоре 0.7–0.95, расписание оставлено без изменений.';
+            text.innerHTML = `Верных ответов: <strong>${data.correct} из ${data.total}</strong>, средняя доля ${data.mean_recall}.<br>${verdict}`;
+        }
+        await refreshTopics();
+        await loadDashboard();
+    } catch (err) {
+        notify('Не удалось отправить результаты теста');
+    }
+}
+
+const knowBtn = document.getElementById('topicKnowBtn');
+const dontKnowBtn = document.getElementById('topicDontKnowBtn');
+if (knowBtn) knowBtn.addEventListener('click', () => answerTopic(true));
+if (dontKnowBtn) dontKnowBtn.addEventListener('click', () => answerTopic(false));
+
+// ===== Источник карточки =====
+async function ensureTopicDeck() {
+    if (topicDeckId) return true;
+    try {
+        const response = await fetch('http://localhost:8000/api/decks');
+        const data = await response.json();
+        const decks = data.decks || [];
+        if (!decks.length) return false;
+        topicDeckId = decks[0].id;
+        const select = document.getElementById('topicsDeckSelect');
+        if (select && !select.options.length) {
+            select.innerHTML = decks.map(d => `<option value="${d.id}">${d.title} · ${d.cards_count} карт.</option>`).join('');
+        }
+        return true;
+    } catch (err) {
+        return false;
+    }
+}
+
+async function loadSourceCards() {
+    const list = document.getElementById('sourceCardList');
+    if (!list) return;
+    const ready = await ensureTopicDeck();
+    if (!ready) {
+        list.innerHTML = '<div class="micro">Колод пока нет. Загрузите лекцию.</div>';
+        return;
+    }
+    try {
+        const response = await fetch(`http://localhost:8000/api/decks/${topicDeckId}/cards`);
+        const data = await response.json();
+        const cards = data.cards || [];
+        if (!cards.length) {
+            list.innerHTML = '<div class="micro">В колоде нет карточек.</div>';
+            return;
+        }
+        list.innerHTML = cards.slice(0, 30).map(card => `
+            <button class="error-item" data-card-id="${card.id}">
+                <span class="error-num">${card.id}</span>
+                <span><span class="error-name">${card.question.slice(0, 70)}</span></span>
+            </button>`).join('');
+        list.onclick = (event) => {
+            const button = event.target.closest('[data-card-id]');
+            if (button) showCardSource(Number(button.dataset.cardId));
+        };
+    } catch (err) {
+        list.innerHTML = '<div class="micro" style="color:var(--red)">Не удалось загрузить карточки</div>';
+    }
+}
+
+async function showCardSource(cardId) {
+    const box = document.getElementById('sourceContent');
+    box.textContent = 'Загрузка фрагмента…';
+    try {
+        const response = await fetch(`http://localhost:8000/api/cards/${cardId}/source`);
+        const data = await response.json();
+        if (data.error) {
+            box.textContent = data.error;
+            return;
+        }
+        const meta = [
+            data.source_name ? `Файл: ${data.source_name}` : null,
+            data.page ? `Страница: ${data.page}` : null,
+            data.heading_path ? `Раздел: ${data.heading_path}` : null
+        ].filter(Boolean).join(' · ');
+        box.innerHTML = `<div class="q-tag">ФРАГМЕНТ ИСТОЧНИКА</div>
+            <div class="micro" style="margin:6px 0 10px">${meta}</div>
+            <div class="explain-copy">${data.text.replace(/\n/g, '<br>')}</div>`;
+    } catch (err) {
+        box.textContent = 'Сервер недоступен';
+    }
+}
+
+document.querySelectorAll('[data-view="topics"]').forEach(b => b.addEventListener('click', loadTopicDecks));
+document.querySelectorAll('[data-view="source"]').forEach(b => b.addEventListener('click', loadSourceCards));
 
 // Первоначальная загрузка
 document.addEventListener('DOMContentLoaded', () => {

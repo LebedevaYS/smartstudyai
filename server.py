@@ -4,6 +4,7 @@ import requests
 from datetime import datetime, date, timedelta
 from fastapi import FastAPI, UploadFile, File, Form, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from pypdf import PdfReader
 from database import init_db, SessionLocal, FlashcardSet, Flashcard, UserActivity
@@ -498,6 +499,9 @@ def get_card_source(card_id: int, db: Session = Depends(get_db)):
         "heading_path": chunk.heading_path,
         "source_name": chunk.source_name,
     }
+
+# Раздача интерфейса: открывается по адресу http://localhost:8000/
+app.mount("/", StaticFiles(directory="web", html=True), name="web")
 
 # ЗАПУСК СЕРВЕРА (СТРОГО В САМОМ КОНЦЕ ФАЙЛА)
 if __name__ == "__main__":
