@@ -98,7 +98,7 @@
                 <h2>К изучению сегодня</h2>
                 <p id="todaySub">Загрузка данных из вашей базы данных...</p>
             </div>
-            <button class="btn" id="startTodayBtn" data-go="review">Начать сессию <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <button class="btn" id="startTodayBtn">Начать сессию <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         </article>
 
         <article class="panel streak-card">
@@ -501,6 +501,21 @@ let sessionTotal = 0;      // Всего карточек в сессии на �
 let sessionCompleted = 0;  // Сколько уже пройдено за сессию
 
 // 2. Запуск сессии по конкретной колоде
+function beginSession(title, cards, note) {
+    generatedCards = cards;
+    currentCardIndex = 0;
+    sessionTotal = cards.length;
+    sessionCompleted = 0;
+    updateTodayRing(sessionCompleted, sessionTotal);
+    const mainTitle = document.getElementById('reviewTitle');
+    if (mainTitle) mainTitle.textContent = title;
+    const sideLabel = document.getElementById('currentTopicLabel');
+    if (sideLabel) sideLabel.textContent = title;
+    renderCurrentCard();
+    showView('review');
+    notify(note);
+}
+
 async function startDeckSession(deckId) {
     notify('⏳ Подгружаем карточки на сегодня...');
     try {
@@ -508,51 +523,61 @@ async function startDeckSession(deckId) {
         const data = await response.json();
 
         if (data.cards && data.cards.length > 0) {
-            generatedCards = data.cards;
-            currentCardIndex = 0;
-
-            // 👈 Фиксируем параметры сессии
-            sessionTotal = data.cards.length;
-            sessionCompleted = 0;
-            updateTodayRing(sessionCompleted, sessionTotal);
-
-            const mainTitle = document.getElementById('reviewTitle');
-            if (mainTitle) mainTitle.textContent = data.title;
-
-            const sideLabel = document.getElementById('currentTopicLabel');
-            if (sideLabel) sideLabel.textContent = data.title;
-
-            renderCurrentCard();
-            showView('review');
-            notify(`▶️ Сессия на сегодня: «${data.title}» (${sessionTotal} карт.)`);
-        } else {
-            const nextDue = data.next_due ? ` Ближайшая карточка: ${data.next_due}.` : '';
-            const early = await fetch(`http://localhost:8000/api/decks/${deckId}/due-cards?early=true`).then(r => r.json()).catch(() => null);
-            const earlyCards = early && early.cards ? early.cards : [];
-            if (earlyCards.length > 0) {
-                const question = `Сейчас повторять нечего, но на сегодня запланировано ${earlyCards.length} карт. Показать их досрочно?`;
-                if (window.confirm(question + nextDue)) {
-                    generatedCards = earlyCards;
-                    currentCardIndex = 0;
-                    sessionTotal = earlyCards.length;
-                    sessionCompleted = 0;
-                    updateTodayRing(sessionCompleted, sessionTotal);
-                    const mainTitle = document.getElementById('reviewTitle');
-                    if (mainTitle) mainTitle.textContent = early.title;
-                    const sideLabel = document.getElementById('currentTopicLabel');
-                    if (sideLabel) sideLabel.textContent = early.title;
-                    renderCurrentCard();
-                    showView('review');
-                    return;
-                }
-            }
-            notify(`На сегодня очередь пуста: все карточки запланированы на будущие даты.${nextDue}`);
+            beginSession(data.title, data.cards, `▶️ Сессия на сегодня: «${data.title}» (${data.cards.length} карт.)`);
+            return;
         }
+
+        const early = await fetch(`http://localhost:8000/api/decks/${deckId}/due-cards?early=true`).then(r => r.json()).catch(() => null);
+        const earlyCards = early && early.cards ? early.cards : [];
+        if (earlyCards.length > 0) {
+            beginSession(early.title, earlyCards, `Показываю досрочно ${earlyCards.length} карт. из «${early.title}».`);
+            return;
+        }
+
+        const nextDue = data.next_due ? ` Ближайшая карточка: ${data.next_due}.` : '';
+        notify(`На сегодня очередь пуста: все карточки запланированы на будущие даты.${nextDue}`);
     } catch (err) {
         notify('❌ Ошибка при загрузке карточек');
         console.error(err);
     }
 }
+
+// «Начать сессию» на дашборде: ищем колоду, где есть что повторять
+async function startTodaySession() {
+    try {
+        const summary = await fetch('http://localhost:8000/api/dashboard-summary').then(r => r.json());
+        const planned = (summary.decks || [])
+            .filter(deck => (deck.planned_today || 0) > 0)
+            .sort((a, b) => (b.planned_today || 0) - (a.planned_today || 0));
+
+        if (!planned.length) {
+            notify('На сегодня нет запланированных карточек: все повторения сделаны или колоды пусты.');
+            return;
+        }
+
+        for (const deck of planned) {
+            const due = await fetch(`http://localhost:8000/api/decks/${deck.id}/due-cards`).then(r => r.json());
+            if (due.cards && due.cards.length) {
+                beginSession(due.title, due.cards, `▶️ Сессия на сегодня: «${due.title}» (${due.cards.length} карт.)`);
+                return;
+            }
+        }
+
+        for (const deck of planned) {
+            const early = await fetch(`http://localhost:8000/api/decks/${deck.id}/due-cards?early=true`).then(r => r.json());
+            if (early.cards && early.cards.length) {
+                beginSession(early.title, early.cards, `Показываю досрочно ${early.cards.length} карт. из «${early.title}».`);
+                return;
+            }
+        }
+
+        notify('На сегодня карточек нет, ближайшие повторения позже.');
+    } catch (err) {
+        notify('Сервер недоступен');
+    }
+}
+
+document.getElementById('startTodayBtn').addEventListener('click', startTodaySession);
 // 3. Загрузка истории загрузок
 async function loadHistory() {
     const historyList = document.getElementById('historyList');
@@ -691,8 +716,11 @@ if (card) {
 
 document.querySelectorAll('[data-rating]').forEach(b => {
     b.addEventListener('click', async () => {
-        if (!generatedCards || generatedCards.length === 0) return;
-        
+        if (!generatedCards || generatedCards.length === 0) {
+            notify('Сначала начните сессию: выберите колоду на вкладке «Обучение».');
+            return;
+        }
+
         const currentCard = generatedCards[currentCardIndex];
         const ratingValue = b.dataset.rating; 
         const cardId = currentCard.id; 
@@ -950,7 +978,7 @@ async function showCardSource(cardId) {
 document.querySelectorAll('[data-view="topics"]').forEach(b => b.addEventListener('click', loadTopicDecks));
 document.querySelectorAll('[data-view="source"]').forEach(b => b.addEventListener('click', loadSourceCards));
 
-// Первоначальная загрузка
+// «Начать сессию» на дашборде
 document.addEventListener('DOMContentLoaded', () => {
     loadDashboard();
     loadHistory();
