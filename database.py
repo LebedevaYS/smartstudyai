@@ -116,21 +116,55 @@ FSRS_COLUMNS = {
     "state": "VARCHAR NOT NULL DEFAULT 'new'",
     "last_review": "DATETIME",
     "topic": "VARCHAR",
+    "source_chunk_id": "INTEGER",
 }
 
 
+def _sqlite_type(column) -> str:
+    """DDL-тип для ADD COLUMN по типу столбца SQLAlchemy."""
+    from sqlalchemy import types
+
+    if isinstance(column.type, types.Boolean):
+        return "BOOLEAN"
+    if isinstance(column.type, types.Integer):
+        return "INTEGER"
+    if isinstance(column.type, types.Float):
+        return "FLOAT"
+    if isinstance(column.type, types.DateTime):
+        return "DATETIME"
+    if isinstance(column.type, types.Date):
+        return "DATE"
+    if isinstance(column.type, types.LargeBinary):
+        return "BLOB"
+    return "VARCHAR"
+
+
 def migrate(engine=engine) -> None:
-    """Довести существующую SQLite-базу до актуальной схемы без потери данных."""
+    """Довести существующую SQLite-базу до актуальной схемы без потери данных.
+
+    Столбцы берутся из моделей SQLAlchemy, поэтому новый столбец в модели
+    автоматически попадает в миграцию и не расходится с боевой базой.
+    """
     with engine.begin() as conn:
-        table = conn.exec_driver_sql(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='flashcards'"
-        ).first()
-        if not table:
+        existing_tables = {
+            row[0]
+            for row in conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        if "flashcards" not in existing_tables:
             return
-        existing = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(flashcards)")}
-        for name, ddl in FSRS_COLUMNS.items():
-            if name not in existing:
-                conn.exec_driver_sql(f"ALTER TABLE flashcards ADD COLUMN {name} {ddl}")
+
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            existing_columns = {
+                row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table.name})")
+            }
+            for column in table.columns:
+                if column.name in existing_columns:
+                    continue
+                conn.exec_driver_sql(
+                    f"ALTER TABLE {table.name} ADD COLUMN {column.name} {_sqlite_type(column)}"
+                )
 
         # Карточки, которые уже повторялись, считаем изученными, иначе они
         # снова попадут в очередь как новые.
